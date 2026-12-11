@@ -2,11 +2,13 @@ export interface Entitlements {
   planId: string;
   maxMembers: number;
   maxProjects: number;
+  maxAiJobsMonthly: number;
   features: Record<string, boolean>;
   usage: {
     projects: number;
     members: number;
     tasks: number;
+    aiJobsMonthly: number;
   };
   isActive: boolean;
 }

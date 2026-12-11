@@ -24,6 +24,13 @@ export class UsageListener {
   async onProjectDeleted(event: DomainEvent) {
     await this.safeUpdate(event.organizationId, async () => {
       await this.usageService.decrementProjects(event.organizationId);
+      const deletedTasksCount = Number(event.payload?.deletedTasksCount ?? 0);
+      if (deletedTasksCount > 0) {
+        await this.usageService.decrementTasksBy(
+          event.organizationId,
+          deletedTasksCount,
+        );
+      }
     });
   }
 
@@ -31,6 +38,13 @@ export class UsageListener {
   async onMemberJoined(event: DomainEvent) {
     await this.safeUpdate(event.organizationId, async () => {
       await this.usageService.incrementMembers(event.organizationId);
+    });
+  }
+
+  @OnEvent('member.removed')
+  async onMemberRemoved(event: DomainEvent) {
+    await this.safeUpdate(event.organizationId, async () => {
+      await this.usageService.decrementMembers(event.organizationId);
     });
   }
 

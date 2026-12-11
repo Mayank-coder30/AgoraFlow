@@ -5,6 +5,8 @@ import { invitationTemplate } from './templates/invitation';
 import { taskAssignedTemplate } from './templates/task-assigned';
 import { verifyEmailTemplate } from './templates/verify-email';
 import { passwordResetTemplate } from './templates/password-reset';
+import { invoiceFailedTemplate } from './templates/invoice-failed';
+import { proposalAlertTemplate } from './templates/proposal-alert';
 
 export interface InvitationEmailData {
   recipientEmail: string;
@@ -42,10 +44,10 @@ export class MailService {
     const secure = this.configService.get<boolean>('mail.secure', false);
     const user = this.configService.get<string>('mail.user', '');
     const pass = this.configService.get<string>('mail.pass', '');
-    this.from = this.configService.get<string>('mail.from', 'TaskForge <noreply@taskforge.io>');
+    this.from = this.configService.get<string>('mail.from', 'AgoraFlow <noreply@agoraflow.io>');
     this.frontendUrl = this.configService.get<string>('mail.frontendUrl', 'http://localhost:3001');
 
-    this.enabled = !!user && !!pass;
+    this.enabled = (!!user && !!pass) || port === 1025;
 
     this.transporter = nodemailer.createTransport({
       host,
@@ -59,16 +61,20 @@ export class MailService {
     }
   }
 
-  async sendInvitationEmail(data: InvitationEmailData): Promise<void> {
+  isConfigured(): boolean {
+    return this.enabled;
+  }
+
+  async sendInvitationEmail(data: InvitationEmailData): Promise<boolean> {
     const inviteUrl = `${this.frontendUrl}/invite/${data.inviteToken}`;
     const { html, text } = invitationTemplate({
       ...data,
       inviteUrl,
     });
 
-    await this.send({
+    return this.send({
       to: data.recipientEmail,
-      subject: `You've been invited to ${data.organizationName} on TaskForge`,
+      subject: `You've been invited to ${data.organizationName} on AgoraFlow`,
       html,
       text,
     });
@@ -86,7 +92,7 @@ export class MailService {
     });
     await this.send({
       to: data.to,
-      subject: 'Verify your TaskForge account',
+      subject: 'Verify your AgoraFlow account',
       html,
       text,
     });
@@ -97,7 +103,7 @@ export class MailService {
     const { html, text } = passwordResetTemplate({ resetUrl });
     await this.send({
       to: data.to,
-      subject: 'Reset your TaskForge password',
+      subject: 'Reset your AgoraFlow password',
       html,
       text,
     });
@@ -118,17 +124,70 @@ export class MailService {
     });
   }
 
+  async sendInvoiceFailedEmail(data: {
+    recipientEmail: string;
+    recipientName?: string;
+    organizationName: string;
+    amountFormatted?: string;
+    gracePeriodEndFormatted: string;
+  }): Promise<void> {
+    const billingUrl = `${this.frontendUrl}/billing`;
+    const { html, text } = invoiceFailedTemplate({
+      ...data,
+      billingUrl,
+    });
+
+    await this.send({
+      to: data.recipientEmail,
+      subject: `Action required: Payment failed for ${data.organizationName}`,
+      html,
+      text,
+    });
+  }
+
+  async sendProposalAlertEmail(data: {
+    recipientEmail: string;
+    recipientName?: string;
+    organizationName: string;
+    headline: string;
+    proposalTitle: string;
+    summaryLine: string;
+    ctaLabel: string;
+    proposalId: string;
+    projectId?: string;
+  }): Promise<void> {
+    const ctaUrl = data.projectId
+      ? `${this.frontendUrl}/projects/${data.projectId}`
+      : `${this.frontendUrl}/proposals/${data.proposalId}`;
+    const { html, text } = proposalAlertTemplate({
+      recipientName: data.recipientName,
+      organizationName: data.organizationName,
+      headline: data.headline,
+      proposalTitle: data.proposalTitle,
+      summaryLine: data.summaryLine,
+      ctaLabel: data.ctaLabel,
+      ctaUrl,
+    });
+
+    await this.send({
+      to: data.recipientEmail,
+      subject: `[${data.organizationName}] ${data.headline}: ${data.proposalTitle}`,
+      html,
+      text,
+    });
+  }
+
   private async send(options: {
     to: string;
     subject: string;
     html: string;
     text: string;
-  }): Promise<void> {
+  }): Promise<boolean> {
     try {
       if (!this.enabled) {
         this.logger.log(`[Email Preview] To: ${options.to} | Subject: ${options.subject}`);
         this.logger.debug(`[Email Text] ${options.text}`);
-        return;
+        return false;
       }
 
       await this.transporter.sendMail({
@@ -137,6 +196,7 @@ export class MailService {
       });
 
       this.logger.log(`Email sent to ${options.to}: ${options.subject}`);
+      return true;
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
       this.logger.error(`Failed to send email to ${options.to}: ${err.message}`, err.stack);

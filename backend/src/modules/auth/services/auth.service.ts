@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'crypto';
+import { CACHE_SERVICE, ICacheService } from '../../../infrastructure/cache';
 import { UsersService } from '../../users/services/users.service';
 import { TokenService } from './token.service';
 import {
@@ -38,6 +39,7 @@ export class AuthService {
     private readonly emailVerificationTokenRepository: EmailVerificationTokenRepository,
     private readonly passwordResetTokenRepository: PasswordResetTokenRepository,
     private readonly organizationsService: OrganizationsService,
+    @Inject(CACHE_SERVICE) private readonly cacheService: ICacheService,
   ) {}
 
   private hashOpaqueToken(raw: string): string {
@@ -309,6 +311,7 @@ export class AuthService {
     await this.usersService.updatePasswordHash(user.id, passwordHash);
     await this.passwordResetTokenRepository.markUsed(row.id);
     await this.tokenService.revokeAllForUser(user.id);
+    await this.cacheService.del(`cache:user:${user.id}`);
 
     return {
       message:
@@ -437,6 +440,7 @@ export class AuthService {
     }
 
     await this.usersService.updateProfile(userId, patch);
+    await this.cacheService.del(`cache:user:${userId}`);
     return this.getMe(userId);
   }
 

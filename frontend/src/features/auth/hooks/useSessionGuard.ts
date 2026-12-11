@@ -115,13 +115,10 @@ export function useSessionGuard(mode: 'protected' | 'guest'): AuthStatus {
   useEffect(() => {
     if (status !== 'authenticated' || !accessToken) return;
 
-    const socket = connectSocket(accessToken);
+    connectSocket(accessToken);
 
     if (currentOrganizationId) {
-      socket.on('connect', () => joinOrgRoom(currentOrganizationId));
-      if (socket.connected) {
-        joinOrgRoom(currentOrganizationId);
-      }
+      joinOrgRoom(currentOrganizationId);
     }
   }, [status, accessToken, currentOrganizationId]);
 

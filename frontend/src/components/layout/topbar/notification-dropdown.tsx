@@ -1,8 +1,10 @@
 'use client';
 
-import { useRef, useState, useCallback } from 'react';
+import { useRef, useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useNotificationStore } from '@/store/notification.store';
+import { useAuthStore } from '@/store/auth.store';
+import { notificationsApi } from '@/lib/api/notifications.api';
 import { useClickOutside } from '@/hooks/useClickOutside';
 import { IconBell, IconInbox } from '@/components/icons';
 import { formatRelative } from '@/lib/utils';
@@ -10,6 +12,7 @@ import { formatRelative } from '@/lib/utils';
 const ROUTE_MAP: Record<string, (id: string) => string> = {
   task: () => `/tasks`,
   project: (id) => `/projects/${id}`,
+  proposal: (id) => `/proposals/${id}`,
   organization: () => '/organizations',
   notification: () => '/activity',
 };
@@ -17,6 +20,10 @@ const ROUTE_MAP: Record<string, (id: string) => string> = {
 const TYPE_ICONS: Record<string, { bg: string; emoji: string }> = {
   task_assigned: { bg: 'bg-primary-100', emoji: '\u{1F4CB}' },
   task_updated: { bg: 'bg-warning-100', emoji: '\u{270F}\u{FE0F}' },
+  proposal_created: { bg: 'bg-primary-100', emoji: '\u{1F4DD}' },
+  proposal_stage_changed: { bg: 'bg-purple-100', emoji: '\u{1F504}' },
+  proposal_implemented: { bg: 'bg-success-100', emoji: '\u{1F680}' },
+  proposal_comment: { bg: 'bg-success-100', emoji: '\u{1F4AC}' },
   member_joined: { bg: 'bg-success-100', emoji: '\u{1F44B}' },
   member_invited: { bg: 'bg-purple-100', emoji: '\u{2709}\u{FE0F}' },
   default: { bg: 'bg-neutral-100', emoji: '\u{1F514}' },
@@ -29,9 +36,45 @@ export function NotificationDropdown() {
   useClickOutside(ref, close);
   const router = useRouter();
 
-  const { notifications, unreadCount, markAllRead } = useNotificationStore();
+  const { notifications, unreadCount, setNotifications, markAsRead, markAllRead } =
+    useNotificationStore();
+  const authStatus = useAuthStore((s) => s.status);
 
-  function handleClick(entityType?: string, entityId?: string) {
+  useEffect(() => {
+    if (authStatus !== 'authenticated') return;
+
+    let cancelled = false;
+    Promise.all([
+      notificationsApi.list({ page: 1, limit: 20 }),
+      notificationsApi.unreadCount(),
+    ])
+      .then(([listRes, countRes]) => {
+        if (cancelled) return;
+        const items = (listRes.data.data ?? []).map((n) => ({
+          id: n.id,
+          type: n.type,
+          title: n.title,
+          message: n.message || n.title,
+          entityId: n.entityId ?? undefined,
+          entityType: (n.entityType as 'task' | 'project' | 'organization' | 'proposal' | 'notification' | undefined) ?? undefined,
+          actorId: n.actorId ?? '',
+          createdAt: n.createdAt,
+          read: n.read,
+        }));
+        const count = countRes.data.data?.count;
+        setNotifications(items, count);
+      })
+      .catch(() => {
+        // Non-blocking: live socket notifications still operate
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authStatus, setNotifications]);
+
+  function handleClick(id: string, entityType?: string, entityId?: string) {
+    markAsRead(id);
     if (entityType && entityId) {
       const getRoute = ROUTE_MAP[entityType];
       if (getRoute) {
@@ -92,7 +135,7 @@ export function NotificationDropdown() {
                 return (
                   <button
                     key={n.id}
-                    onClick={() => handleClick(n.entityType, n.entityId)}
+                    onClick={() => handleClick(n.id, n.entityType, n.entityId)}
                     className={`flex w-full items-start gap-3 px-5 py-3.5 text-left transition-colors hover:bg-neutral-50 border-b border-neutral-50 last:border-0 ${
                       !n.read ? 'bg-primary-50/40' : ''
                     }`}

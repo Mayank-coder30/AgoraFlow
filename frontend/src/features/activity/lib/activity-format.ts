@@ -71,12 +71,26 @@ export function formatActivityLine(
       const title = taskTitle(p);
       return `${subject} deleted task “${title}”`;
     }
+    case EventType.TASK_DEPENDENCY_ADDED:
+      return `${subject} added a dependency to “${taskTitle(p)}”`;
+    case EventType.TASK_DEPENDENCY_REMOVED:
+      return `${subject} removed a dependency from “${taskTitle(p)}”`;
     case EventType.PROJECT_CREATED:
       return `${subject} created project “${projectName(p)}”`;
     case EventType.PROJECT_UPDATED:
       return `${subject} updated project “${projectName(p)}”`;
     case EventType.PROJECT_DELETED:
       return `${subject} deleted project “${projectName(p)}”`;
+    case EventType.MILESTONE_CREATED:
+      return `${subject} created milestone “${projectName(p)}”`;
+    case EventType.MILESTONE_UPDATED:
+      return `${subject} updated milestone “${projectName(p)}”`;
+    case EventType.MILESTONE_DELETED:
+      return `${subject} removed milestone “${projectName(p)}”`;
+    case EventType.PROPOSAL_IMPLEMENTED: {
+      const pName = typeof p.projectName === 'string' ? p.projectName : 'a project';
+      return `${subject} converted proposal into project “${pName}”`;
+    }
     case EventType.MEMBER_INVITED:
       return `${subject} invited a teammate`;
     case EventType.MEMBER_JOINED: {
@@ -87,6 +101,16 @@ export function formatActivityLine(
     }
     case EventType.INVITE_CREATED:
       return `${subject} sent an invitation`;
+    case EventType.ANALYTICS_REPORT_GENERATED:
+      return `${subject} generated an AI executive analytics report`;
+    case EventType.ATTACHMENT_UPLOADED: {
+      const fileName = typeof p.originalName === 'string' ? p.originalName : 'a file';
+      return `${subject} uploaded attachment “${fileName}”`;
+    }
+    case EventType.ATTACHMENT_DELETED: {
+      const fileName = typeof p.originalName === 'string' ? p.originalName : 'a file';
+      return `${subject} removed attachment “${fileName}”`;
+    }
     default:
       return `${subject} ${activity.eventType.replace(/\./g, ' ')}`;
   }

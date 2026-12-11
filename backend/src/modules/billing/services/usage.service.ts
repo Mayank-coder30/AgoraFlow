@@ -42,6 +42,11 @@ export class UsageService {
     await this.usageRepository.decrement(organizationId, 'tasksCount');
   }
 
+  async decrementTasksBy(organizationId: string, count: number): Promise<void> {
+    if (count <= 0) return;
+    await this.usageRepository.decrementBy(organizationId, 'tasksCount', count);
+  }
+
   /**
    * Atomic limit check + increment. Returns true if allowed.
    * Uses conditional UPDATE: SET count = count + 1 WHERE count < limit
@@ -66,6 +71,14 @@ export class UsageService {
       'membersCount',
       limit,
     );
+  }
+
+  async checkAndIncrementAiJobs(
+    organizationId: string,
+    limit: number,
+  ): Promise<boolean> {
+    await this.getOrCreateUsage(organizationId);
+    return this.usageRepository.checkAndIncrementAiJobs(organizationId, limit);
   }
 
   /**

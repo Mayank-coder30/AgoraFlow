@@ -18,12 +18,16 @@ import { User } from '../../users/entities/user.entity';
 @Index(['organizationId', 'status'])
 @Index(['organizationId', 'assignedTo'])
 @Index(['organizationId', 'dueDate'])
+@Index(['organizationId', 'milestoneId'])
 export class Task {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
   @Column({ name: 'project_id' })
   projectId: string;
+
+  @Column({ name: 'milestone_id', type: 'uuid', nullable: true })
+  milestoneId: string | null;
 
   @ManyToOne(() => Project, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'project_id' })

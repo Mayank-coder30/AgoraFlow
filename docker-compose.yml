@@ -20,6 +20,9 @@ x-backend-env: &backend-env
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
+    labels:
+      com.agoraflow.service: "postgres"
     environment:
       POSTGRES_DB: taskforge
       POSTGRES_USER: postgres
@@ -36,6 +39,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
+    labels:
+      com.agoraflow.service: "redis"
     ports:
       - "6379:6379"
     healthcheck:
@@ -59,6 +65,8 @@ services:
     build:
       context: ./backend
     command: ["node", "dist/main"]
+    labels:
+      com.agoraflow.service: "api"
     ports:
       - "3000:3000"
     environment:
@@ -79,6 +87,8 @@ services:
     build:
       context: ./backend
     command: ["node", "dist/worker"]
+    labels:
+      com.agoraflow.service: "worker"
     environment:
       <<: *backend-env
     depends_on:

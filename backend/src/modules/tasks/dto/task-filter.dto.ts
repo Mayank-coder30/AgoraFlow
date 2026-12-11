@@ -22,6 +22,10 @@ export class TaskFilterDto extends PaginationDto {
   assignedTo?: string;
 
   @IsOptional()
+  @IsUUID()
+  milestoneId?: string;
+
+  @IsOptional()
   @IsDateString()
   dueBefore?: string;
 

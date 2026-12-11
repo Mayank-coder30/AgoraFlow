@@ -1,5 +1,6 @@
 import { Injectable, Inject, CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { isUUID } from 'class-validator';
 import { MembershipsService } from '../../modules/organizations/services/memberships.service';
 import { UsersService } from '../../modules/users/services/users.service';
 import { ICacheService, CACHE_SERVICE } from '../../infrastructure/cache';
@@ -7,6 +8,7 @@ import { ORG_SCOPED_KEY } from '../decorators/org-scoped.decorator';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { AppError } from '../../shared/errors/app-error';
 import { ErrorCodes } from '../../shared/errors/error-codes';
+import { getPermissionsForRole } from '../../shared/constants';
 
 const MEMBERSHIP_CACHE_TTL = 300; // 5 minutes
 
@@ -52,6 +54,14 @@ export class OrgMembershipGuard implements CanActivate {
       );
     }
 
+    if (!isUUID(orgId)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Invalid organization ID format.',
+        400,
+      );
+    }
+
     // Request-level cache → Redis cache → DB (layered lookup)
     const requestCacheKey = `_membership_${userId}_${orgId}`;
     let membership = request[requestCacheKey];
@@ -84,6 +94,7 @@ export class OrgMembershipGuard implements CanActivate {
 
     request.user.organizationId = orgId;
     request.user.role = membership.role;
+    request.user.permissions = getPermissionsForRole(membership.role);
 
     return true;
   }

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, IsNull, MoreThan, Repository } from 'typeorm';
+import { DataSource, IsNull, LessThanOrEqual, MoreThan, Repository } from 'typeorm';
 import { Invite } from '../entities/invite.entity';
 
 @Injectable()
@@ -13,9 +13,10 @@ export class InvitesRepository {
 
   async create(data: {
     organizationId: string;
-    email?: string;
+    email?: string | null;
     tokenHash: string;
     role: string;
+    maxUses?: number;
     expiresAt: Date;
     createdBy: string;
   }): Promise<Invite> {
@@ -24,14 +25,15 @@ export class InvitesRepository {
   }
 
   async findValidByTokenHash(tokenHash: string): Promise<Invite | null> {
-    return this.repo.findOne({
-      where: {
-        tokenHash,
-        usedAt: IsNull(),
-        expiresAt: MoreThan(new Date()),
-      },
-      relations: ['organization'],
-    });
+    return this.repo
+      .createQueryBuilder('invite')
+      .leftJoinAndSelect('invite.organization', 'organization')
+      .where('invite.tokenHash = :tokenHash', { tokenHash })
+      .andWhere('invite.usedAt IS NULL')
+      .andWhere('invite.revokedAt IS NULL')
+      .andWhere('invite.expiresAt > :now', { now: new Date() })
+      .andWhere('invite.usesCount < invite.maxUses')
+      .getOne();
   }
 
   get queryRunner() {
@@ -47,16 +49,52 @@ export class InvitesRepository {
         email,
         organizationId,
         usedAt: IsNull(),
+        revokedAt: IsNull(),
         expiresAt: MoreThan(new Date()),
       },
     });
+  }
+
+  async revokeExpiredByEmailAndOrg(
+    email: string,
+    organizationId: string,
+  ): Promise<void> {
+    await this.repo.update(
+      {
+        email,
+        organizationId,
+        usedAt: IsNull(),
+        revokedAt: IsNull(),
+        expiresAt: LessThanOrEqual(new Date()),
+      },
+      { revokedAt: new Date() },
+    );
+  }
+
+  async revokeActiveShareLinks(organizationId: string): Promise<void> {
+    await this.repo.update(
+      {
+        organizationId,
+        email: IsNull(),
+        usedAt: IsNull(),
+        revokedAt: IsNull(),
+      },
+      { revokedAt: new Date() },
+    );
+  }
+
+  async revokeByIdAndOrg(id: string, organizationId: string): Promise<void> {
+    await this.repo.update(
+      { id, organizationId, revokedAt: IsNull() },
+      { revokedAt: new Date() },
+    );
   }
 
   async markUsed(id: string): Promise<void> {
     await this.repo.update(id, { usedAt: new Date() });
   }
 
-  /** Pending = not used and not expired (same criteria as “active” duplicate check). */
+  /** Pending = not used, not revoked, and not expired. */
   async findByIdAndOrganization(
     id: string,
     organizationId: string,
@@ -81,6 +119,7 @@ export class InvitesRepository {
       where: {
         organizationId,
         usedAt: IsNull(),
+        revokedAt: IsNull(),
         expiresAt: MoreThan(new Date()),
       },
       order: { createdAt: 'DESC' },
@@ -89,6 +128,8 @@ export class InvitesRepository {
         organizationId: true,
         email: true,
         role: true,
+        maxUses: true,
+        usesCount: true,
         expiresAt: true,
         createdAt: true,
         createdBy: true,

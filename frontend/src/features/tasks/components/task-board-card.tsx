@@ -105,6 +105,13 @@ export function TaskBoardCard({ task, onOpenDetails, onEdit }: TaskBoardCardProp
                 {dueLabel}
               </p>
             )}
+
+            {(task.incompleteBlockerCount ?? 0) > 0 && (
+              <p className="mt-1.5 inline-flex items-center rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-semibold text-warning-800 ring-1 ring-warning-200">
+                Blocked by {task.incompleteBlockerCount}{' '}
+                {task.incompleteBlockerCount === 1 ? 'task' : 'tasks'}
+              </p>
+            )}
           </button>
 
           <div

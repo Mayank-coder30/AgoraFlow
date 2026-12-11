@@ -1,6 +1,6 @@
-# Contributing to TaskForge
+# Contributing to AgoraFlow
 
-Thank you for your interest in contributing to TaskForge! This guide will help you get started.
+Thank you for your interest in contributing to AgoraFlow! This guide will help you get started.
 
 ## Getting Started
 

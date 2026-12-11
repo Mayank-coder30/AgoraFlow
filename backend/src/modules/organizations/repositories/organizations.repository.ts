@@ -30,4 +30,17 @@ export class OrganizationsRepository {
   async slugExists(slug: string): Promise<boolean> {
     return this.repo.existsBy({ slug });
   }
+
+  async updateSettings(
+    id: string,
+    patch: {
+      name?: string;
+      description?: string | null;
+      restrictVotingToSubgroup?: boolean;
+      defaultQuorumPercentage?: number;
+      defaultApprovalThreshold?: number;
+    },
+  ): Promise<void> {
+    await this.repo.update({ id }, patch);
+  }
 }

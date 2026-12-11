@@ -17,6 +17,9 @@ export class Plan {
   @Column({ name: 'max_projects', type: 'int' })
   maxProjects: number;
 
+  @Column({ name: 'max_ai_jobs_monthly', type: 'int', default: 25 })
+  maxAiJobsMonthly: number;
+
   @Column({ type: 'jsonb', default: {} })
   features: Record<string, boolean>;
 }

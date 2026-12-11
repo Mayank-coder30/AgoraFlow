@@ -20,13 +20,15 @@ export class NotificationsRepository {
     page: number,
     limit: number,
   ): Promise<[Notification[], number]> {
-    return this.repo.findAndCount({
-      where: { userId },
-      relations: ['actor'],
-      order: { createdAt: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    return this.repo
+      .createQueryBuilder('notification')
+      .leftJoin('notification.actor', 'actor')
+      .addSelect(['actor.id', 'actor.firstName', 'actor.lastName'])
+      .where('notification.userId = :userId', { userId })
+      .orderBy('notification.createdAt', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
   }
 
   async countUnread(userId: string): Promise<number> {

@@ -10,12 +10,14 @@ import { Entitlements } from '../interfaces/entitlements.interface';
 const metricToEntitlementLimit: Record<string, keyof Entitlements> = {
   projects: 'maxProjects',
   members: 'maxMembers',
+  ai_jobs: 'maxAiJobsMonthly',
 };
 
 const metricToUsageField: Record<string, keyof Entitlements['usage']> = {
   projects: 'projects',
   members: 'members',
   tasks: 'tasks',
+  ai_jobs: 'aiJobsMonthly',
 };
 
 @Injectable()

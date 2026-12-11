@@ -10,8 +10,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'TaskForge',
-  description: 'Multi-tenant project management platform',
+  title: 'AgoraFlow',
+  description: 'Ideas. Decisions. Execution. — Collaborative decision-making and project-management platform',
 };
 
 export default function RootLayout({

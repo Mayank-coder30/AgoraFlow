@@ -17,6 +17,7 @@ function normalizeFilters(filters?: TaskFilters): TaskFilters | undefined {
     status: filters.status || undefined,
     priority: filters.priority || undefined,
     assignedTo: filters.assignedTo || undefined,
+    milestoneId: filters.milestoneId || undefined,
   };
 }
 
@@ -26,6 +27,7 @@ export const taskKeys = {
   byProject: (projectId: string, filters?: TaskFilters) =>
     ['tasks', 'project', projectId, normalizeFilters(filters)] as const,
   detail: (id: string) => ['tasks', 'detail', id] as const,
+  dependencies: (id: string) => ['tasks', 'dependencies', id] as const,
 };
 
 export function useTasks(filters?: TaskFilters) {
@@ -61,6 +63,16 @@ export function useTask(id: string) {
   });
 }
 
+export function useTaskDependencies(taskId: string) {
+  const { hasValidOrgContext } = useOrgWorkspaceContext();
+
+  return useQuery({
+    queryKey: taskKeys.dependencies(taskId),
+    queryFn: () => tasksApi.getDependencies(taskId).then((r) => r.data.data!),
+    enabled: !!taskId && hasValidOrgContext,
+  });
+}
+
 export function useCreateTask() {
   const queryClient = useQueryClient();
 
@@ -72,8 +84,11 @@ export function useCreateTask() {
       projectId: string;
       payload: CreateTaskPayload;
     }) => tasksApi.create(projectId, payload),
-    onSuccess: () => {
+    onSuccess: (_, { projectId }) => {
       queryClient.invalidateQueries({ queryKey: taskKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['projects', 'progress', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['projects', 'milestones', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['activity'] });
     },
   });
 }
@@ -85,15 +100,12 @@ export function useUpdateTask() {
     mutationFn: ({ id, payload }: { id: string; payload: UpdateTaskPayload }) =>
       tasksApi.update(id, payload),
     onMutate: async ({ id, payload }) => {
-      // Cancel outgoing refetches
       await queryClient.cancelQueries({ queryKey: taskKeys.all });
 
-      // Snapshot all task caches for rollback
       const previousData = queryClient.getQueriesData<ApiResponse<Task[]>>({
         queryKey: taskKeys.all,
       });
 
-      // Optimistically update task across all matching caches
       queryClient.setQueriesData<ApiResponse<Task[]>>(
         { queryKey: taskKeys.all },
         (old) => {
@@ -110,7 +122,6 @@ export function useUpdateTask() {
       return { previousData };
     },
     onError: (_err, _vars, context) => {
-      // Rollback all caches on error
       if (context?.previousData) {
         for (const [key, data] of context.previousData) {
           queryClient.setQueryData(key, data);
@@ -118,9 +129,10 @@ export function useUpdateTask() {
       }
     },
     onSettled: (_data, _err, { id }) => {
-      // Reconcile with server
       queryClient.invalidateQueries({ queryKey: taskKeys.all });
       queryClient.invalidateQueries({ queryKey: taskKeys.detail(id) });
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['activity'] });
     },
   });
 }
@@ -132,6 +144,36 @@ export function useDeleteTask() {
     mutationFn: (id: string) => tasksApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: taskKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['activity'] });
+    },
+  });
+}
+
+export function useAddTaskDependency(taskId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (dependsOnTaskId: string) =>
+      tasksApi.addDependency(taskId, dependsOnTaskId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: taskKeys.dependencies(taskId) });
+      queryClient.invalidateQueries({ queryKey: taskKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['activity'] });
+    },
+  });
+}
+
+export function useRemoveTaskDependency(taskId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (dependsOnTaskId: string) =>
+      tasksApi.removeDependency(taskId, dependsOnTaskId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: taskKeys.dependencies(taskId) });
+      queryClient.invalidateQueries({ queryKey: taskKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['activity'] });
     },
   });
 }

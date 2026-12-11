@@ -6,6 +6,7 @@ import { StripeService } from './stripe.service';
 import { UsageService } from './usage.service';
 import { WebhookRepository } from '../repositories/webhook.repository';
 import { PlanRepository } from '../repositories/plan.repository';
+import { InvoiceRepository } from '../repositories/invoice.repository';
 import { AppError } from '../../../shared/errors/app-error';
 import { ErrorCodes } from '../../../shared/errors/error-codes';
 import { EventType } from '../../../shared/enums';
@@ -27,9 +28,23 @@ export class BillingService {
     private readonly usageService: UsageService,
     private readonly webhookRepository: WebhookRepository,
     private readonly planRepository: PlanRepository,
+    private readonly invoiceRepository: InvoiceRepository,
     private readonly configService: ConfigService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
+
+  isStripeConfigured(): boolean {
+    return this.stripeService.isConfigured();
+  }
+
+  async getInvoices(organizationId: string, page = 1, limit = 20) {
+    const [data, total] = await this.invoiceRepository.findByOrg(
+      organizationId,
+      page,
+      limit,
+    );
+    return { data, meta: { page, total } };
+  }
 
   async initializeOrgBilling(
     organizationId: string,
@@ -53,8 +68,8 @@ export class BillingService {
     );
 
     await this.usageService.getOrCreateUsage(organizationId);
-    // Initialize with 1 member (the creator)
-    await this.usageService.incrementMembers(organizationId);
+    await this.usageService.reconcile(organizationId);
+    await this.subscriptionService.invalidateEntitlements(organizationId);
 
     this.logger.log(
       `Billing initialized for org ${organizationId} (free plan)`,
@@ -71,11 +86,31 @@ export class BillingService {
     );
   }
 
+  /**
+   * Returns the org's subscription, self-healing legacy/uninitialized organizations
+   * by provisioning a Free plan subscription and reconciling usage counters.
+   */
+  async getOrInitializeSubscription(
+    organizationId: string,
+    fallbackEmail = 'billing@agoraflow.local',
+  ) {
+    const existing =
+      await this.subscriptionService.ensureBillingExists(organizationId);
+    if (existing) return existing;
+
+    await this.initializeOrgBilling(
+      organizationId,
+      fallbackEmail,
+      `Organization ${organizationId.slice(0, 8)}`,
+    );
+    return this.subscriptionService.getSubscription(organizationId);
+  }
+
   async createCheckoutSession(
     organizationId: string,
     planId: string,
   ): Promise<{ url: string }> {
-    const sub = await this.subscriptionService.getSubscription(organizationId);
+    const sub = await this.getOrInitializeSubscription(organizationId);
 
     const priceId = this.getPriceId(planId);
     const frontendUrl = this.configService.get<string>('billing.frontendUrl');
@@ -90,7 +125,7 @@ export class BillingService {
     organizationId: string,
     returnUrl: string,
   ): Promise<{ url: string }> {
-    const sub = await this.subscriptionService.getSubscription(organizationId);
+    const sub = await this.getOrInitializeSubscription(organizationId);
     return this.stripeService.createPortalSession(
       sub.stripeCustomerId,
       returnUrl,
@@ -120,6 +155,9 @@ export class BillingService {
         await this.handleSubscriptionDeleted(
           event.data.object as any,
         );
+        break;
+      case 'invoice.paid':
+        await this.handleInvoicePaid(event.data.object as any);
         break;
       case 'invoice.payment_failed':
         await this.handleInvoiceFailed(
@@ -239,6 +277,60 @@ export class BillingService {
     );
   }
 
+  private async handleInvoicePaid(invoice: any): Promise<void> {
+    const customerId = invoice.customer as string;
+    const sub =
+      await this.subscriptionService.getSubscriptionByStripeCustomerId(
+        customerId,
+      );
+    if (!sub) return;
+
+    await this.invoiceRepository.upsertByStripeInvoiceId({
+      organizationId: sub.organizationId,
+      stripeInvoiceId: String(invoice.id),
+      stripeSubscriptionId: invoice.subscription ? String(invoice.subscription) : null,
+      amountDue: Number(invoice.amount_due ?? 0),
+      amountPaid: Number(invoice.amount_paid ?? invoice.amount_due ?? 0),
+      currency: String(invoice.currency ?? 'usd').toLowerCase(),
+      status: String(invoice.status ?? 'paid'),
+      hostedInvoiceUrl: invoice.hosted_invoice_url ?? null,
+      invoicePdf: invoice.invoice_pdf ?? null,
+      periodStart: invoice.period_start
+        ? new Date(Number(invoice.period_start) * 1000)
+        : null,
+      periodEnd: invoice.period_end
+        ? new Date(Number(invoice.period_end) * 1000)
+        : null,
+      paidAt: invoice.status_transitions?.paid_at
+        ? new Date(Number(invoice.status_transitions.paid_at) * 1000)
+        : new Date(),
+    });
+
+    if (sub.status === 'past_due' || sub.status === 'unpaid' || sub.gracePeriodEndsAt) {
+      await this.subscriptionService.updateSubscription(sub.organizationId, {
+        status: 'active',
+        gracePeriodEndsAt: null,
+      });
+    }
+
+    this.logger.log(`Invoice paid: org ${sub.organizationId} (${invoice.id})`);
+
+    this.eventEmitter.emit(
+      EventType.INVOICE_PAID,
+      createDomainEvent({
+        type: EventType.INVOICE_PAID,
+        payload: {
+          entityId: sub.organizationId,
+          invoiceId: invoice.id,
+          amountPaid: Number(invoice.amount_paid ?? 0),
+          currency: String(invoice.currency ?? 'usd').toLowerCase(),
+        },
+        organizationId: sub.organizationId,
+        triggeredBy: 'stripe',
+      }),
+    );
+  }
+
   private async handleInvoiceFailed(invoice: any): Promise<void> {
     const customerId = invoice.customer as string;
     const sub =
@@ -251,6 +343,25 @@ export class BillingService {
     gracePeriodEndsAt.setDate(
       gracePeriodEndsAt.getDate() + GRACE_PERIOD_DAYS,
     );
+
+    await this.invoiceRepository.upsertByStripeInvoiceId({
+      organizationId: sub.organizationId,
+      stripeInvoiceId: String(invoice.id),
+      stripeSubscriptionId: invoice.subscription ? String(invoice.subscription) : null,
+      amountDue: Number(invoice.amount_due ?? 0),
+      amountPaid: Number(invoice.amount_paid ?? 0),
+      currency: String(invoice.currency ?? 'usd').toLowerCase(),
+      status: String(invoice.status ?? 'open'),
+      hostedInvoiceUrl: invoice.hosted_invoice_url ?? null,
+      invoicePdf: invoice.invoice_pdf ?? null,
+      periodStart: invoice.period_start
+        ? new Date(Number(invoice.period_start) * 1000)
+        : null,
+      periodEnd: invoice.period_end
+        ? new Date(Number(invoice.period_end) * 1000)
+        : null,
+      paidAt: null,
+    });
 
     await this.subscriptionService.updateSubscription(sub.organizationId, {
       status: 'past_due',
@@ -268,6 +379,9 @@ export class BillingService {
         payload: {
           entityId: sub.organizationId,
           invoiceId: invoice.id,
+          amountDue: Number(invoice.amount_due ?? 0),
+          currency: String(invoice.currency ?? 'usd').toLowerCase(),
+          hostedInvoiceUrl: invoice.hosted_invoice_url ?? null,
           gracePeriodEndsAt: gracePeriodEndsAt.toISOString(),
         },
         organizationId: sub.organizationId,

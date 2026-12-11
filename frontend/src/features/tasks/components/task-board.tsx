@@ -23,6 +23,7 @@ import { TaskStatus } from '@/types';
 import { formatTaskStatus } from '@/lib/utils';
 import { IconPlus } from '@/components/icons';
 import { useToast } from '@/components/toast/toast-provider';
+import { getErrorMessage } from '@/lib/utils/error-messages';
 import { Button } from '@/components/ui/button';
 
 interface TaskBoardProps {
@@ -161,10 +162,10 @@ export function TaskBoard({ tasks, projectId, hasActiveFilters = false }: TaskBo
     updateTask.mutate(
       { id: taskId, payload: { status: targetStatus } },
       {
-        onError: () => {
+        onError: (err) => {
           toast.error({
-            title: 'Could not update status',
-            description: 'Check your connection and try again.',
+            title: 'Could not update task',
+            description: getErrorMessage(err as Error),
           });
         },
       },

@@ -9,8 +9,12 @@ import { IconMenu } from '@/components/icons';
 
 const PAGE_TITLES: Record<string, string> = {
   '/': 'Dashboard',
+  '/proposals': 'Proposals',
+  '/polls': 'Active Polls',
   '/projects': 'Projects',
   '/tasks': 'Tasks',
+  '/analytics': 'Analytics & Reports',
+  '/billing': 'Billing & Plan',
   '/organizations': 'Organizations',
   '/activity': 'Activity',
   '/settings': 'Settings',
@@ -19,6 +23,7 @@ const PAGE_TITLES: Record<string, string> = {
 function getPageTitle(pathname: string): string {
   if (PAGE_TITLES[pathname]) return PAGE_TITLES[pathname];
   if (pathname.startsWith('/projects/')) return 'Project Details';
+  if (pathname.startsWith('/proposals/')) return 'Proposal Details';
   for (const [path, title] of Object.entries(PAGE_TITLES)) {
     if (pathname.startsWith(path) && path !== '/') return title;
   }
@@ -46,7 +51,15 @@ export function Topbar() {
           <h1 className="text-base font-semibold text-neutral-900">{pageTitle}</h1>
         </div>
 
-        {!connected && (
+        {connected ? (
+          <span
+            className="hidden items-center gap-1.5 rounded-full bg-success-50 px-2.5 py-0.5 text-[11px] font-medium text-success-700 ring-1 ring-success-500/20 sm:inline-flex"
+            title="Real-time updates connected"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-success-500" />
+            Live
+          </span>
+        ) : (
           <span className="rounded-full bg-warning-50 px-2.5 py-1 text-[11px] font-medium text-warning-700 ring-1 ring-warning-500/20 animate-pulse">
             Reconnecting...
           </span>

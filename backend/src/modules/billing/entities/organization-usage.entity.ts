@@ -29,6 +29,16 @@ export class OrganizationUsage {
   @Column({ name: 'tasks_count', type: 'int', default: 0 })
   tasksCount: number;
 
+  @Column({ name: 'ai_jobs_monthly_count', type: 'int', default: 0 })
+  aiJobsMonthlyCount: number;
+
+  @Column({
+    name: 'usage_period_start',
+    type: 'timestamptz',
+    default: () => "date_trunc('month', now())",
+  })
+  usagePeriodStart: Date;
+
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
 }

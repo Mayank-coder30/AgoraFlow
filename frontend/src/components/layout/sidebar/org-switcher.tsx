@@ -7,6 +7,7 @@ import {
   useSwitchOrganization,
 } from '@/features/organizations/hooks/useOrganizations';
 import { useClickOutside } from '@/hooks/useClickOutside';
+import { useToast } from '@/components/toast';
 import { IconChevronDown, IconCheck } from '@/components/icons';
 
 export function OrgSwitcher() {
@@ -18,9 +19,17 @@ export function OrgSwitcher() {
   const { data: currentOrg, isLoading: currentLoading } = useCurrentOrganization();
   const { data: orgs, isLoading: orgsLoading } = useOrganizations();
   const switchOrg = useSwitchOrganization();
+  const toast = useToast();
 
   function handleSwitch(orgId: string) {
-    switchOrg.mutate(orgId);
+    switchOrg.mutate(orgId, {
+      onError: (err) => {
+        toast.error({
+          title: 'Could not switch workspace',
+          description: err instanceof Error ? err.message : 'Please try again.',
+        });
+      },
+    });
     setIsOpen(false);
   }
 
@@ -61,7 +70,7 @@ export function OrgSwitcher() {
                 <button
                   key={org.id}
                   onClick={() => !isCurrent && handleSwitch(org.id)}
-                  disabled={isCurrent}
+                  disabled={isCurrent || switchOrg.isPending}
                   className={`flex w-full items-center justify-between px-3 py-2 text-left text-[13px] transition-colors ${
                     isCurrent
                       ? 'bg-primary-50 text-primary-700 font-medium'

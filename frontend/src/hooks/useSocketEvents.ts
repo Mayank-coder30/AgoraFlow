@@ -2,14 +2,20 @@
 
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { getSocket } from '@/lib/socket';
+import { subscribeSocketChange } from '@/lib/socket';
 import { SocketEvents } from '@/lib/socket/events';
-import { useAuthStore } from '@/store/auth.store';
 import { useNotificationStore } from '@/store/notification.store';
 import type { RealtimeEvent, Task, ApiResponse } from '@/types';
 import { taskKeys } from '@/features/tasks/hooks/useTasks';
 import { projectKeys } from '@/features/projects/hooks/useProjects';
 import { orgKeys } from '@/features/organizations/hooks/useOrganizations';
+import { proposalKeys } from '@/features/proposals/hooks/useProposals';
+import {
+  chatKeys,
+  appendUniqueMessageToInfiniteData,
+} from '@/features/chats/hooks/useChats';
+import type { ChatMessage, ChatMessagesPage, ChatRoomSummary } from '@/types';
+import type { InfiniteData } from '@tanstack/react-query';
 
 /**
  * Core realtime bridge: socket events → cache updates + notifications.
@@ -30,158 +36,312 @@ export function useSocketEvents() {
   const hasConnectedBefore = useRef(false);
 
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return;
-
+    let cleanupSocket: (() => void) | undefined;
     const seenEvents = new Set<string>();
 
-    // --- Reconnect refetch ---
-    function handleConnect() {
-      if (hasConnectedBefore.current) {
-        // Refetch stale data after reconnect — events during gap are lost
-        queryClient.invalidateQueries({ queryKey: taskKeys.all });
-        queryClient.invalidateQueries({ queryKey: projectKeys.all });
-        queryClient.invalidateQueries({ queryKey: orgKeys.members });
-        queryClient.invalidateQueries({ queryKey: ['activity'] });
-      }
-      hasConnectedBefore.current = true;
-    }
+    const unsubscribe = subscribeSocketChange((socket) => {
+      cleanupSocket?.();
+      cleanupSocket = undefined;
+      if (!socket) return;
 
-    // --- Event handler ---
-    function handleEvent(event: RealtimeEvent) {
-      // Deduplicate: backend can re-deliver on reconnect
-      if (seenEvents.has(event.eventId)) return;
-      seenEvents.add(event.eventId);
-
-      if (seenEvents.size > 500) {
-        const entries = Array.from(seenEvents);
-        entries.slice(0, 250).forEach((id) => seenEvents.delete(id));
+      // --- Reconnect refetch ---
+      function handleConnect() {
+        if (hasConnectedBefore.current) {
+          // Refetch stale data after reconnect — events during gap are lost
+          queryClient.invalidateQueries({ queryKey: taskKeys.all });
+          queryClient.invalidateQueries({ queryKey: projectKeys.all });
+          queryClient.invalidateQueries({ queryKey: proposalKeys.all });
+          queryClient.invalidateQueries({ queryKey: orgKeys.members });
+          queryClient.invalidateQueries({ queryKey: ['activity'] });
+          queryClient.invalidateQueries({ queryKey: ['analytics'] });
+          queryClient.invalidateQueries({ queryKey: chatKeys.all });
+        }
+        hasConnectedBefore.current = true;
       }
 
-      const currentUserId = useAuthStore.getState().user?.id;
+      // --- Direct user notification pushed by NotificationsService ---
+      function handleDirectNotification(event: RealtimeEvent) {
+        if (seenEvents.has(event.eventId)) return;
+        seenEvents.add(event.eventId);
 
-      switch (event.type) {
-        case SocketEvents.TASK_UPDATED:
-          // Targeted cache update for instant UI (same as optimistic pattern)
-          if (event.data) {
-            const taskData = event.data as Partial<Task> & { id?: string };
-            const taskId = event.entityId || taskData.id;
-            if (taskId) {
+        const payload = (event.data ?? {}) as {
+          id?: string;
+          type?: string;
+          title?: string;
+          message?: string;
+          entityType?: 'task' | 'project' | 'organization' | 'proposal' | 'notification';
+          entityId?: string;
+          actorId?: string;
+          read?: boolean;
+          createdAt?: string;
+        };
+
+        useNotificationStore.getState().addNotification({
+          id: payload.id || event.eventId,
+          type: payload.type || event.type,
+          title: payload.title,
+          message: payload.message || payload.title || 'New notification',
+          entityId: payload.entityId ?? event.entityId,
+          entityType: payload.entityType,
+          actorId: payload.actorId ?? event.actorId,
+          createdAt: payload.createdAt ?? event.timestamp,
+          read: Boolean(payload.read),
+        });
+      }
+
+      // --- Event handler ---
+      function handleEvent(event: RealtimeEvent) {
+        // Deduplicate: backend can re-deliver on reconnect
+        if (seenEvents.has(event.eventId)) return;
+        seenEvents.add(event.eventId);
+
+        if (seenEvents.size > 500) {
+          const entries = Array.from(seenEvents);
+          entries.slice(0, 250).forEach((id) => seenEvents.delete(id));
+        }
+
+        switch (event.type) {
+          case SocketEvents.TASK_UPDATED: {
+            const payload = event.data as
+              | {
+                  changes?: Partial<Task>;
+                  snapshot?: Partial<Task>;
+                  id?: string;
+                }
+              | undefined;
+            const taskId = event.entityId || payload?.id;
+            const patch: Partial<Task> | undefined = payload?.changes
+              ? {
+                  ...payload.changes,
+                  ...(payload.snapshot?.status !== undefined
+                    ? { status: payload.snapshot.status }
+                    : {}),
+                  ...(payload.snapshot?.assignedTo !== undefined
+                    ? { assignedTo: payload.snapshot.assignedTo }
+                    : {}),
+                }
+              : undefined;
+
+            if (taskId && patch) {
               queryClient.setQueriesData<ApiResponse<Task[]>>(
                 { queryKey: taskKeys.all },
                 (old) => {
                   if (!old?.data) return old;
                   return {
                     ...old,
-                    data: old.data.map((t) => {
-                      if (t.id !== taskId) return t;
-                      const merged = { ...t, ...taskData };
-                      // Timestamp guard: don't overwrite fresher data
-                      if (taskData.updatedAt && t.updatedAt > taskData.updatedAt) return t;
-                      return merged;
-                    }),
+                    data: old.data.map((t) =>
+                      t.id === taskId ? { ...t, ...patch } : t,
+                    ),
                   };
                 },
               );
             }
+
+            queryClient.invalidateQueries({ queryKey: taskKeys.all });
+            queryClient.invalidateQueries({ queryKey: projectKeys.all });
+            queryClient.invalidateQueries({ queryKey: ['analytics'] });
+            if (event.entityId) {
+              queryClient.invalidateQueries({ queryKey: taskKeys.detail(event.entityId) });
+              queryClient.invalidateQueries({ queryKey: taskKeys.dependencies(event.entityId) });
+            }
+            break;
           }
-          // Safety net: refetch from server
-          queryClient.invalidateQueries({ queryKey: taskKeys.all });
-          if (event.entityId) {
-            queryClient.invalidateQueries({ queryKey: taskKeys.detail(event.entityId) });
+
+          case SocketEvents.TASK_CREATED:
+          case SocketEvents.TASK_DELETED:
+          case SocketEvents.TASK_DEPENDENCY_ADDED:
+          case SocketEvents.TASK_DEPENDENCY_REMOVED:
+            queryClient.invalidateQueries({ queryKey: taskKeys.all });
+            queryClient.invalidateQueries({ queryKey: projectKeys.all });
+            queryClient.invalidateQueries({ queryKey: ['analytics'] });
+            if (event.entityId) {
+              queryClient.invalidateQueries({ queryKey: taskKeys.detail(event.entityId) });
+            }
+            break;
+
+          case SocketEvents.PROJECT_CREATED:
+          case SocketEvents.PROJECT_UPDATED:
+          case SocketEvents.PROJECT_DELETED:
+          case SocketEvents.MILESTONE_CREATED:
+          case SocketEvents.MILESTONE_UPDATED:
+          case SocketEvents.MILESTONE_DELETED:
+            queryClient.invalidateQueries({ queryKey: projectKeys.all });
+            queryClient.invalidateQueries({ queryKey: ['analytics'] });
+            if (event.entityId) {
+              queryClient.invalidateQueries({ queryKey: projectKeys.detail(event.entityId) });
+            }
+            break;
+
+          case SocketEvents.PROPOSAL_CREATED:
+          case SocketEvents.PROPOSAL_UPDATED:
+          case SocketEvents.PROPOSAL_STAGE_CHANGED:
+          case SocketEvents.PROPOSAL_VOTING_CLOSED:
+          case SocketEvents.PROPOSAL_IMPLEMENTED:
+          case SocketEvents.PROPOSAL_DELETED:
+            queryClient.invalidateQueries({ queryKey: proposalKeys.all });
+            queryClient.invalidateQueries({ queryKey: ['analytics'] });
+            if (event.type === SocketEvents.PROPOSAL_IMPLEMENTED) {
+              queryClient.invalidateQueries({ queryKey: projectKeys.all });
+              queryClient.invalidateQueries({ queryKey: taskKeys.all });
+            }
+            if (event.entityId) {
+              queryClient.invalidateQueries({ queryKey: proposalKeys.detail(event.entityId) });
+              queryClient.invalidateQueries({ queryKey: proposalKeys.results(event.entityId) });
+              queryClient.invalidateQueries({ queryKey: proposalKeys.timeline(event.entityId) });
+              queryClient.invalidateQueries({ queryKey: proposalKeys.ai(event.entityId) });
+            }
+            break;
+
+          case SocketEvents.VOTE_CAST:
+          case SocketEvents.VOTE_CHANGED: {
+            const propId = (event.data as { proposalId?: string } | undefined)?.proposalId;
+            queryClient.invalidateQueries({ queryKey: proposalKeys.all });
+            queryClient.invalidateQueries({ queryKey: ['analytics'] });
+            if (propId) {
+              queryClient.invalidateQueries({ queryKey: proposalKeys.results(propId) });
+              queryClient.invalidateQueries({ queryKey: proposalKeys.timeline(propId) });
+            }
+            break;
           }
-          break;
 
-        case SocketEvents.TASK_CREATED:
-        case SocketEvents.TASK_DELETED:
-          queryClient.invalidateQueries({ queryKey: taskKeys.all });
-          if (event.entityId) {
-            queryClient.invalidateQueries({ queryKey: taskKeys.detail(event.entityId) });
+          case SocketEvents.COMMENT_CREATED:
+          case SocketEvents.COMMENT_UPDATED:
+          case SocketEvents.COMMENT_DELETED:
+          case SocketEvents.COMMENT_SENTIMENT_UPDATED: {
+            const propId = (event.data as { proposalId?: string } | undefined)?.proposalId;
+            queryClient.invalidateQueries({ queryKey: ['analytics'] });
+            if (propId) {
+              queryClient.invalidateQueries({ queryKey: proposalKeys.comments(propId) });
+              queryClient.invalidateQueries({ queryKey: proposalKeys.timeline(propId) });
+            }
+            break;
           }
-          break;
 
-        case SocketEvents.PROJECT_CREATED:
-        case SocketEvents.PROJECT_UPDATED:
-        case SocketEvents.PROJECT_DELETED:
-          queryClient.invalidateQueries({ queryKey: projectKeys.all });
-          if (event.entityId) {
-            queryClient.invalidateQueries({ queryKey: projectKeys.detail(event.entityId) });
+          case SocketEvents.AI_ANALYSIS_COMPLETED:
+          case SocketEvents.AI_ANALYSIS_FAILED:
+          case SocketEvents.AI_SUGGESTION_GENERATED: {
+            const propId =
+              (event.data as { proposalId?: string } | undefined)?.proposalId ??
+              event.entityId;
+            queryClient.invalidateQueries({ queryKey: ['analytics'] });
+            if (propId) {
+              queryClient.invalidateQueries({ queryKey: proposalKeys.all });
+              queryClient.invalidateQueries({ queryKey: proposalKeys.detail(propId) });
+              queryClient.invalidateQueries({ queryKey: proposalKeys.ai(propId) });
+              queryClient.invalidateQueries({ queryKey: proposalKeys.timeline(propId) });
+            }
+            break;
           }
-          break;
 
-        case SocketEvents.MEMBER_INVITED:
-        case SocketEvents.MEMBER_JOINED:
-          queryClient.invalidateQueries({ queryKey: orgKeys.members });
-          break;
+          case SocketEvents.ANALYTICS_REPORT_GENERATED:
+            queryClient.invalidateQueries({ queryKey: ['analytics'] });
+            break;
 
-        case SocketEvents.SUBSCRIPTION_CREATED:
-        case SocketEvents.SUBSCRIPTION_UPDATED:
-        case SocketEvents.SUBSCRIPTION_CANCELED:
-          break;
-      }
+          case SocketEvents.MEMBER_INVITED:
+          case SocketEvents.MEMBER_JOINED:
+          case SocketEvents.MEMBER_ROLE_UPDATED:
+          case SocketEvents.MEMBER_REMOVED:
+          case SocketEvents.MEMBER_SUBGROUPS_UPDATED:
+            queryClient.invalidateQueries({ queryKey: orgKeys.members });
+            queryClient.invalidateQueries({ queryKey: orgKeys.permissions });
+            queryClient.invalidateQueries({ queryKey: ['analytics'] });
+            queryClient.invalidateQueries({ queryKey: chatKeys.rooms() });
+            queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() });
+            break;
 
-      // Activity is a derived view of all domain events
-      queryClient.invalidateQueries({ queryKey: ['activity'] });
+          case SocketEvents.SUBGROUP_CREATED:
+          case SocketEvents.SUBGROUP_UPDATED:
+          case SocketEvents.SUBGROUP_DELETED:
+            queryClient.invalidateQueries({ queryKey: orgKeys.subgroups });
+            queryClient.invalidateQueries({ queryKey: orgKeys.members });
+            queryClient.invalidateQueries({ queryKey: chatKeys.rooms() });
+            queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() });
+            break;
 
-      // Create notification for other users' actions
-      if (event.actorId && event.actorId !== currentUserId) {
-        const message = getEventMessage(event);
-        if (message) {
-          useNotificationStore.getState().addNotification({
-            id: event.eventId,
-            type: event.type,
-            message,
-            entityId: event.entityId,
-            entityType: getEntityType(event.type),
-            actorId: event.actorId,
-            createdAt: event.timestamp,
-            read: false,
-          });
+          case SocketEvents.ORGANIZATION_UPDATED:
+            queryClient.invalidateQueries({ queryKey: orgKeys.current });
+            queryClient.invalidateQueries({ queryKey: orgKeys.all });
+            queryClient.invalidateQueries({ queryKey: chatKeys.rooms() });
+            break;
+
+          case SocketEvents.CHAT_MESSAGE_CREATED: {
+            const payload = event.data as
+              | { roomId?: string; message?: ChatMessage }
+              | undefined;
+            const roomId = payload?.roomId;
+            if (roomId && payload?.message) {
+              queryClient.setQueryData<InfiniteData<ChatMessagesPage>>(
+                chatKeys.messages(roomId),
+                (prev) => appendUniqueMessageToInfiniteData(prev, payload.message!),
+              );
+            }
+            queryClient.invalidateQueries({ queryKey: chatKeys.rooms() });
+            queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() });
+            break;
+          }
+
+          case SocketEvents.CHAT_ROOMS_UPDATED:
+          case SocketEvents.CHAT_ROOM_READ:
+            queryClient.invalidateQueries({ queryKey: chatKeys.rooms() });
+            queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() });
+            break;
+
+          case SocketEvents.CHAT_ACCESS_REVOKED: {
+            const revokedRoomIds = new Set<string>(
+              ((event.data as { roomIds?: string[] } | undefined)?.roomIds ?? []),
+            );
+            if (revokedRoomIds.size > 0) {
+              queryClient.setQueryData<ChatRoomSummary[]>(
+                chatKeys.rooms(),
+                (rooms) => rooms?.filter((r) => !revokedRoomIds.has(r.id)),
+              );
+              revokedRoomIds.forEach((id) => {
+                queryClient.removeQueries({ queryKey: chatKeys.messages(id) });
+              });
+            }
+            queryClient.invalidateQueries({ queryKey: chatKeys.rooms() });
+            queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() });
+            break;
+          }
+
+          case SocketEvents.ATTACHMENT_UPLOADED:
+          case SocketEvents.ATTACHMENT_DELETED:
+            queryClient.invalidateQueries({ queryKey: ['attachments'] });
+            break;
+
+          case SocketEvents.SUBSCRIPTION_CREATED:
+          case SocketEvents.SUBSCRIPTION_UPDATED:
+          case SocketEvents.SUBSCRIPTION_CANCELED:
+          case SocketEvents.INVOICE_PAID:
+          case SocketEvents.INVOICE_FAILED:
+            queryClient.invalidateQueries({ queryKey: ['billing'] });
+            queryClient.invalidateQueries({ queryKey: ['analytics'] });
+            break;
         }
-      }
-    }
 
-    socket.on('connect', handleConnect);
-    const eventTypes = Object.values(SocketEvents);
-    eventTypes.forEach((eventType) => {
-      socket.on(eventType, handleEvent);
+        // Activity is a derived view of all domain events
+        queryClient.invalidateQueries({ queryKey: ['activity'] });
+      }
+
+      socket.on('connect', handleConnect);
+      socket.on('notification', handleDirectNotification);
+      const eventTypes = Object.values(SocketEvents);
+      eventTypes.forEach((eventType) => {
+        socket.on(eventType, handleEvent);
+      });
+
+      cleanupSocket = () => {
+        socket.off('connect', handleConnect);
+        socket.off('notification', handleDirectNotification);
+        eventTypes.forEach((eventType) => {
+          socket.off(eventType, handleEvent);
+        });
+      };
     });
 
     return () => {
-      socket.off('connect', handleConnect);
-      eventTypes.forEach((eventType) => {
-        socket.off(eventType, handleEvent);
-      });
+      cleanupSocket?.();
+      unsubscribe();
     };
   }, [queryClient]);
-}
-
-function getEntityType(eventType: string): 'task' | 'project' | 'organization' | undefined {
-  if (eventType.startsWith('task.')) return 'task';
-  if (eventType.startsWith('project.')) return 'project';
-  if (eventType.startsWith('member.')) return 'organization';
-  return undefined;
-}
-
-function getEventMessage(event: RealtimeEvent): string | null {
-  switch (event.type) {
-    case SocketEvents.TASK_CREATED:
-      return 'New task created';
-    case SocketEvents.TASK_UPDATED:
-      return 'Task updated';
-    case SocketEvents.TASK_DELETED:
-      return 'Task deleted';
-    case SocketEvents.PROJECT_CREATED:
-      return 'New project created';
-    case SocketEvents.PROJECT_UPDATED:
-      return 'Project updated';
-    case SocketEvents.PROJECT_DELETED:
-      return 'Project deleted';
-    case SocketEvents.MEMBER_JOINED:
-      return 'New member joined';
-    case SocketEvents.MEMBER_INVITED:
-      return 'New member invited';
-    default:
-      return null;
-  }
 }

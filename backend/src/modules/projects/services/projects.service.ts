@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { ProjectsRepository } from '../repositories/projects.repository';
+import { EntityManager } from 'typeorm';
+import {
+  ProjectProgressCounts,
+  ProjectsRepository,
+} from '../repositories/projects.repository';
 import { CreateProjectDto, UpdateProjectDto, ListProjectsDto } from '../dto';
 import { Project } from '../entities/project.entity';
 import { AppError } from '../../../shared/errors/app-error';
@@ -42,6 +46,59 @@ export class ProjectsService {
     } satisfies DomainEvent);
 
     return project;
+  }
+
+  /**
+   * Transactional helper invoked when converting an approved proposal into a project.
+   * Caller emits domain events strictly after the DB transaction commits.
+   */
+  async createFromProposal(
+    data: {
+      organizationId: string;
+      createdBy: string;
+      name: string;
+      description?: string | null;
+      sourceProposalId: string;
+    },
+    manager: EntityManager,
+  ): Promise<Project> {
+    return this.projectsRepository.create(
+      {
+        organizationId: data.organizationId,
+        createdBy: data.createdBy,
+        name: data.name.trim(),
+        description: data.description?.trim() ?? null,
+        sourceProposalId: data.sourceProposalId,
+      },
+      manager,
+    );
+  }
+
+  async findBySourceProposalId(
+    sourceProposalId: string,
+    organizationId: string,
+  ): Promise<Project | null> {
+    return this.projectsRepository.findBySourceProposalId(
+      sourceProposalId,
+      organizationId,
+    );
+  }
+
+  async getProgress(
+    id: string,
+    organizationId: string,
+  ): Promise<ProjectProgressCounts & { progressPercentage: number }> {
+    await this.findOne(id, organizationId);
+    const counts = await this.projectsRepository.getProgressCounts(
+      id,
+      organizationId,
+    );
+    const progressPercentage =
+      counts.totalTasks > 0
+        ? Math.round((counts.doneTasks / counts.totalTasks) * 100)
+        : 0;
+
+    return { ...counts, progressPercentage };
   }
 
   async findAll(organizationId: string, query: ListProjectsDto) {
@@ -114,14 +171,18 @@ export class ProjectsService {
     userId: string,
   ): Promise<void> {
     const project = await this.findOne(id, organizationId);
-    await this.projectsRepository.softDelete(id);
+    const { deletedTasksCount } =
+      await this.projectsRepository.softDeleteWithTasks(id, organizationId);
 
-    this.logger.log(`Project deleted: ${id}`);
+    this.logger.log(
+      `Project deleted: ${id} (cascaded ${deletedTasksCount} tasks)`,
+    );
 
     this.eventEmitter.emit(EventType.PROJECT_DELETED, {
       type: EventType.PROJECT_DELETED,
       payload: {
         entityId: id,
+        deletedTasksCount,
         snapshot: { name: project.name },
       },
       occurredAt: new Date(),

@@ -1,8 +1,8 @@
-# TaskForge — System Design
+# AgoraFlow — System Design
 
 ## 1. High-Level Architecture
 
-TaskForge follows a modular, service-oriented architecture with clear separation of concerns between frontend, API layer, and supporting infrastructure.
+AgoraFlow follows a modular, service-oriented architecture with clear separation of concerns between frontend, API layer, and supporting infrastructure.
 
 The system is designed as a **modular monolith** — not microservices. This is intentional: start modular, evolve to microservices only if scale demands it.
 

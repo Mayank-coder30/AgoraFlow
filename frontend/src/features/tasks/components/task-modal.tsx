@@ -3,8 +3,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useCreateTask, useUpdateTask } from '@/features/tasks/hooks/useTasks';
 import { useOrgMembers } from '@/features/organizations/hooks/useOrganizations';
-import { useProjects } from '@/features/projects/hooks/useProjects';
+import { useProjectMilestones, useProjects } from '@/features/projects/hooks/useProjects';
 import { useOptionalDashboardModals } from '@/components/layout/dashboard-modals-context';
+import { getErrorMessage } from '@/lib/utils/error-messages';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
@@ -23,9 +24,17 @@ interface TaskModalProps {
   projectId?: string;
   task?: Task;
   defaultStatus?: TaskStatus;
+  defaultMilestoneId?: string;
 }
 
-export function TaskModal({ isOpen, onClose, projectId, task, defaultStatus }: TaskModalProps) {
+export function TaskModal({
+  isOpen,
+  onClose,
+  projectId,
+  task,
+  defaultStatus,
+  defaultMilestoneId,
+}: TaskModalProps) {
   const isEdit = !!task;
   const dashboardModals = useOptionalDashboardModals();
   const createTask = useCreateTask();
@@ -58,7 +67,12 @@ export function TaskModal({ isOpen, onClose, projectId, task, defaultStatus }: T
   const [status, setStatus] = useState<TaskStatus>(TaskStatus.TODO);
   const [priority, setPriority] = useState<TaskPriority>(TaskPriority.MEDIUM);
   const [assignedTo, setAssignedTo] = useState('');
+  const [milestoneId, setMilestoneId] = useState('');
   const [dueDate, setDueDate] = useState('');
+
+  const { data: projectMilestones } = useProjectMilestones(
+    task?.projectId || selectedProjectId || '',
+  );
 
   useEffect(() => {
     if (isOpen) {
@@ -68,9 +82,10 @@ export function TaskModal({ isOpen, onClose, projectId, task, defaultStatus }: T
       setStatus(task?.status || defaultStatus || TaskStatus.TODO);
       setPriority(task?.priority || TaskPriority.MEDIUM);
       setAssignedTo(task?.assignedTo || '');
+      setMilestoneId(task?.milestoneId || defaultMilestoneId || '');
       setDueDate(task?.dueDate || '');
     }
-  }, [isOpen, task, projectId, defaultStatus]);
+  }, [isOpen, task, projectId, defaultStatus, defaultMilestoneId]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -87,6 +102,7 @@ export function TaskModal({ isOpen, onClose, projectId, task, defaultStatus }: T
             status,
             priority,
             assignedTo: assignedTo ? assignedTo : null,
+            milestoneId: milestoneId ? milestoneId : null,
             dueDate: dueDate || undefined,
           },
         },
@@ -103,6 +119,7 @@ export function TaskModal({ isOpen, onClose, projectId, task, defaultStatus }: T
             status,
             priority,
             assignedTo: assignedTo || undefined,
+            milestoneId: milestoneId || undefined,
             dueDate: dueDate || undefined,
           },
         },
@@ -137,7 +154,7 @@ export function TaskModal({ isOpen, onClose, projectId, task, defaultStatus }: T
     >
       {error && (
         <div className="mb-4 rounded-lg bg-red-50 border border-red-100 p-3 text-sm text-red-700">
-          Failed to {isEdit ? 'update' : 'create'} task. Please try again.
+          {getErrorMessage(error as Error)}
         </div>
       )}
 
@@ -218,6 +235,23 @@ export function TaskModal({ isOpen, onClose, projectId, task, defaultStatus }: T
             placeholder="mm/dd/yyyy"
           />
         </div>
+
+        {(projectMilestones?.length ?? 0) > 0 && (
+          <Select
+            id="task-milestone"
+            label="Milestone (optional)"
+            value={milestoneId}
+            onChange={setMilestoneId}
+            placeholder="No milestone"
+            options={[
+              { value: '', label: 'No milestone' },
+              ...(projectMilestones?.map((m) => ({
+                value: m.id,
+                label: m.title,
+              })) ?? []),
+            ]}
+          />
+        )}
       </form>
     </Modal>
   );

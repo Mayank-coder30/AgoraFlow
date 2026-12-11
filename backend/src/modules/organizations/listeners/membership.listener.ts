@@ -28,10 +28,36 @@ export class MembershipListener {
     );
   }
 
+  @OnEvent(EventType.ORGANIZATION_UPDATED)
+  handleOrgUpdated(event: DomainEvent) {
+    this.logger.log(`Organization settings updated: ${event.organizationId}`);
+  }
+
+  @OnEvent(EventType.MEMBER_ROLE_UPDATED)
+  handleMemberRoleUpdated(event: DomainEvent) {
+    this.logger.log(
+      `Member role updated in org ${event.organizationId}: ${event.payload.userId} → ${event.payload.role}`,
+    );
+  }
+
+  @OnEvent(EventType.MEMBER_REMOVED)
+  handleMemberRemoved(event: DomainEvent) {
+    this.logger.log(
+      `Member removed from org ${event.organizationId}: ${event.payload.userId}`,
+    );
+  }
+
   @OnEvent(EventType.INVITE_CREATED)
   handleInviteCreated(event: DomainEvent) {
     this.logger.log(
       `Invite created for org ${event.organizationId} (role: ${event.payload.role})`,
+    );
+  }
+
+  @OnEvent(EventType.INVITE_REVOKED)
+  handleInviteRevoked(event: DomainEvent) {
+    this.logger.log(
+      `Invite revoked in org ${event.organizationId}: ${event.payload.entityId}`,
     );
   }
 }

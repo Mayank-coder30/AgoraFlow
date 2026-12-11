@@ -47,12 +47,24 @@ export class UsageRepository {
   }
 
   async decrement(organizationId: string, field: UsageField): Promise<void> {
+    await this.decrementBy(organizationId, field, 1);
+  }
+
+  async decrementBy(
+    organizationId: string,
+    field: UsageField,
+    amount: number,
+  ): Promise<void> {
+    if (amount <= 0) return;
     const col = fieldToColumn[field];
     await this.repo
       .createQueryBuilder()
       .update()
-      .set({ [field]: () => `GREATEST("${col}" - 1, 0)` })
-      .where('organization_id = :organizationId', { organizationId })
+      .set({ [field]: () => `GREATEST("${col}" - :amount, 0)` })
+      .where('organization_id = :organizationId', {
+        organizationId,
+        amount: Math.floor(amount),
+      })
       .execute();
   }
 
@@ -75,6 +87,42 @@ export class UsageRepository {
       .execute();
 
     return (result.affected ?? 0) > 0;
+  }
+
+  /**
+   * Atomically resets monthly counter on a new calendar month and checks + increments AI usage.
+   */
+  async checkAndIncrementAiJobs(
+    organizationId: string,
+    limit: number,
+  ): Promise<boolean> {
+    const raw = await this.repo.query(
+      `UPDATE "organization_usage"
+       SET
+         "ai_jobs_monthly_count" = CASE
+           WHEN "usage_period_start" < date_trunc('month', now()) THEN 1
+           ELSE "ai_jobs_monthly_count" + 1
+         END,
+         "usage_period_start" = CASE
+           WHEN "usage_period_start" < date_trunc('month', now()) THEN date_trunc('month', now())
+           ELSE "usage_period_start"
+         END,
+         "updated_at" = now()
+       WHERE "organization_id" = $1
+         AND (
+           "usage_period_start" < date_trunc('month', now())
+           OR "ai_jobs_monthly_count" < $2
+         )
+       RETURNING "id"`,
+      [organizationId, limit],
+    );
+
+    const rows = Array.isArray(raw?.[0])
+      ? raw[0]
+      : Array.isArray(raw)
+        ? raw
+        : [];
+    return rows.length > 0;
   }
 
   async updateCounts(

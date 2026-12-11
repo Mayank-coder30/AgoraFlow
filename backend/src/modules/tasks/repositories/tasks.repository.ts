@@ -1,13 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Task } from '../entities/task.entity';
+import { escapeLike } from '../../../shared/utils/sql.util';
 
 interface TaskFilterParams {
   search?: string;
   status?: string;
   priority?: string;
   assignedTo?: string;
+  milestoneId?: string;
   dueBefore?: string;
   dueAfter?: string;
 }
@@ -19,16 +21,32 @@ export class TasksRepository {
     private readonly repo: Repository<Task>,
   ) {}
 
-  async create(data: Partial<Task>): Promise<Task> {
-    const task = this.repo.create(data);
-    return this.repo.save(task);
+  async create(data: Partial<Task>, manager?: EntityManager): Promise<Task> {
+    const repository = manager ? manager.getRepository(Task) : this.repo;
+    const task = repository.create(data);
+    return repository.save(task);
+  }
+
+  async bulkCreate(
+    items: Partial<Task>[],
+    manager?: EntityManager,
+  ): Promise<Task[]> {
+    if (items.length === 0) return [];
+    const repository = manager ? manager.getRepository(Task) : this.repo;
+    const entities = repository.create(items);
+    return repository.save(entities);
   }
 
   async findByIdAndOrg(
     id: string,
     organizationId: string,
   ): Promise<Task | null> {
-    return this.repo.findOne({ where: { id, organizationId } });
+    return this.repo
+      .createQueryBuilder('task')
+      .innerJoin('task.project', 'project', 'project.deletedAt IS NULL')
+      .where('task.id = :id', { id })
+      .andWhere('task.organizationId = :organizationId', { organizationId })
+      .getOne();
   }
 
   async findByProjectAndOrg(
@@ -40,6 +58,7 @@ export class TasksRepository {
   ): Promise<[Task[], number]> {
     const qb = this.repo
       .createQueryBuilder('task')
+      .innerJoin('task.project', 'project', 'project.deletedAt IS NULL')
       .where('task.organizationId = :organizationId', { organizationId })
       .andWhere('task.projectId = :projectId', { projectId });
 
@@ -60,6 +79,7 @@ export class TasksRepository {
   ): Promise<[Task[], number]> {
     const qb = this.repo
       .createQueryBuilder('task')
+      .innerJoin('task.project', 'project', 'project.deletedAt IS NULL')
       .where('task.organizationId = :organizationId', { organizationId });
 
     this.applyFilters(qb, filters);
@@ -85,7 +105,8 @@ export class TasksRepository {
     filters: TaskFilterParams,
   ): void {
     if (filters.search) {
-      qb.andWhere('task.title ILIKE :search', { search: `%${filters.search}%` });
+      const pattern = `%${escapeLike(filters.search.trim())}%`;
+      qb.andWhere("task.title ILIKE :pattern ESCAPE '\\'", { pattern });
     }
     if (filters.status) {
       qb.andWhere('task.status = :status', { status: filters.status });
@@ -96,6 +117,11 @@ export class TasksRepository {
     if (filters.assignedTo) {
       qb.andWhere('task.assignedTo = :assignedTo', {
         assignedTo: filters.assignedTo,
+      });
+    }
+    if (filters.milestoneId) {
+      qb.andWhere('task.milestoneId = :milestoneId', {
+        milestoneId: filters.milestoneId,
       });
     }
     if (filters.dueBefore) {

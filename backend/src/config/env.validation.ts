@@ -35,6 +35,7 @@ export const envValidationSchema = Joi.object({
   STRIPE_PRICE_ID_PRO: Joi.string().optional().allow(''),
   STRIPE_PRICE_ID_ENTERPRISE: Joi.string().optional().allow(''),
   FRONTEND_URL: Joi.string().default('http://localhost:3001'),
+  CORS_ORIGINS: Joi.string().optional().allow(''),
 
   // Email (SMTP) — env vars are strings; mail.config uses SMTP_SECURE === 'true'
   SMTP_HOST: Joi.string().optional().default('localhost'),
@@ -42,5 +43,10 @@ export const envValidationSchema = Joi.object({
   SMTP_SECURE: Joi.string().valid('true', 'false', '1', '0', '').optional().allow(''),
   SMTP_USER: Joi.string().optional().allow(''),
   SMTP_PASS: Joi.string().optional().allow(''),
-  SMTP_FROM: Joi.string().optional().default('TaskForge <noreply@taskforge.io>'),
+  SMTP_FROM: Joi.string().optional().default('AgoraFlow <noreply@agoraflow.io>'),
+
+  // AI (Google Gemini — backend/worker only, optional at boot)
+  GEMINI_API_KEY: Joi.string().optional().allow(''),
+  GEMINI_MODEL: Joi.string().optional().default('gemini-2.5-flash'),
+  AI_TIMEOUT_MS: Joi.number().integer().min(1000).max(120000).default(20000),
 });

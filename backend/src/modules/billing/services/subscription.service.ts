@@ -26,7 +26,7 @@ export class SubscriptionService {
     organizationId: string,
     stripeCustomerId: string,
   ): Promise<Subscription> {
-    return this.subscriptionRepository.create({
+    return this.subscriptionRepository.createIfMissing({
       organizationId,
       planId: PLAN_FREE,
       status: 'active',
@@ -109,11 +109,13 @@ export class SubscriptionService {
       planId: subWithPlan.planId,
       maxMembers: subWithPlan.plan.maxMembers,
       maxProjects: subWithPlan.plan.maxProjects,
+      maxAiJobsMonthly: subWithPlan.plan.maxAiJobsMonthly ?? 25,
       features: subWithPlan.plan.features,
       usage: {
         projects: usage?.projectsCount ?? 0,
         members: usage?.membersCount ?? 0,
         tasks: usage?.tasksCount ?? 0,
+        aiJobsMonthly: usage?.aiJobsMonthlyCount ?? 0,
       },
       isActive: this.isSubscriptionActive(subWithPlan),
     };
@@ -150,8 +152,9 @@ export class SubscriptionService {
       planId: PLAN_FREE,
       maxMembers: 5,
       maxProjects: 3,
-      features: { realtime: false, advanced_reports: false },
-      usage: { projects: 0, members: 0, tasks: 0 },
+      maxAiJobsMonthly: 25,
+      features: { realtime: false, advanced_reports: false, ai_analysis: true },
+      usage: { projects: 0, members: 0, tasks: 0, aiJobsMonthly: 0 },
       isActive: true,
     };
   }

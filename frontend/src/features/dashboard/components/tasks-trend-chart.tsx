@@ -18,12 +18,31 @@ const PRIMARY_SOFT = '#93C5FD';
 const GRID = '#E2E8F0';
 
 interface TasksTrendChartProps {
-  tasks: Task[];
+  tasks?: Task[];
+  serverSeries?: Array<{ date: string; created: number; completed: number }>;
   height?: number;
 }
 
-export function TasksTrendChart({ tasks, height = 280 }: TasksTrendChartProps) {
-  const data = useMemo(() => buildTaskTrendData(tasks, 14), [tasks]);
+export function TasksTrendChart({
+  tasks = [],
+  serverSeries,
+  height = 280,
+}: TasksTrendChartProps) {
+  const data = useMemo(() => {
+    if (serverSeries?.length) {
+      return serverSeries.map((pt) => {
+        const d = new Date(`${pt.date}T00:00:00`);
+        return {
+          label: Number.isNaN(d.getTime())
+            ? pt.date
+            : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+          created: pt.created,
+          completed: pt.completed,
+        };
+      });
+    }
+    return buildTaskTrendData(tasks, 14);
+  }, [serverSeries, tasks]);
 
   return (
     <div style={{ height }} className="w-full min-h-[220px]">

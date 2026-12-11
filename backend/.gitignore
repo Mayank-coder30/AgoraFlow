@@ -25,3 +25,6 @@ logs/
 
 # Coverage
 coverage/
+
+# Local file uploads
+uploads/

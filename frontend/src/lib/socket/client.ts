@@ -4,6 +4,22 @@ const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:3000'
 
 let socket: Socket | null = null;
 let currentOrgId: string | null = null;
+let currentChatRoomId: string | null = null;
+const socketListeners = new Set<(socket: Socket | null) => void>();
+
+function notifySocketListeners(): void {
+  socketListeners.forEach((listener) => listener(socket));
+}
+
+export function subscribeSocketChange(
+  listener: (socket: Socket | null) => void,
+): () => void {
+  socketListeners.add(listener);
+  listener(socket);
+  return () => {
+    socketListeners.delete(listener);
+  };
+}
 
 export function getSocket(): Socket | null {
   return socket;
@@ -35,6 +51,9 @@ export function connectSocket(token: string): Socket {
     if (currentOrgId) {
       joinOrgRoom(currentOrgId);
     }
+    if (currentChatRoomId) {
+      joinChatRoom(currentChatRoomId);
+    }
   });
 
   socket.on('disconnect', (reason) => {
@@ -42,17 +61,18 @@ export function connectSocket(token: string): Socket {
   });
 
   socket.on('auth_error', (data: { message: string }) => {
-    console.error('[Socket] Auth error:', data.message);
+    console.warn('[Socket] Auth error:', data.message);
     disconnectSocket();
   });
 
   socket.on('connect_error', (err) => {
-    console.error('[Socket] Connection error:', err.message);
+    console.warn('[Socket] Connection error:', err.message);
     if (err.message?.includes('unauthorized') || err.message?.includes('jwt')) {
       disconnectSocket();
     }
   });
 
+  notifySocketListeners();
   return socket;
 }
 
@@ -69,6 +89,8 @@ export function disconnectSocket(): void {
     socket = null;
   }
   currentOrgId = null;
+  currentChatRoomId = null;
+  notifySocketListeners();
 }
 
 export function joinOrgRoom(orgId: string): void {
@@ -81,4 +103,23 @@ export function leaveOrgRoom(orgId: string): void {
     currentOrgId = null;
   }
   socket?.emit('leave-org', { orgId });
+}
+
+export function joinChatRoom(
+  roomId: string,
+  onResult?: (res: { status: string; message?: string }) => void,
+): void {
+  currentChatRoomId = roomId;
+  socket?.emit('join-chat', { roomId }, (ack?: { status: string; message?: string }) => {
+    if (ack && onResult) {
+      onResult(ack);
+    }
+  });
+}
+
+export function leaveChatRoom(roomId: string): void {
+  if (currentChatRoomId === roomId) {
+    currentChatRoomId = null;
+  }
+  socket?.emit('leave-chat', { roomId });
 }

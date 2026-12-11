@@ -40,6 +40,25 @@ export class SubscriptionRepository {
     return this.repo.save(subscription);
   }
 
+  async createIfMissing(data: {
+    organizationId: string;
+    planId: string;
+    status: Subscription['status'];
+    stripeCustomerId: string;
+  }): Promise<Subscription> {
+    await this.repo
+      .createQueryBuilder()
+      .insert()
+      .into(Subscription)
+      .values(data)
+      .orIgnore()
+      .execute();
+
+    return this.repo.findOneOrFail({
+      where: { organizationId: data.organizationId },
+    });
+  }
+
   async update(id: string, data: Partial<Subscription>): Promise<void> {
     await this.repo.update(id, data);
   }

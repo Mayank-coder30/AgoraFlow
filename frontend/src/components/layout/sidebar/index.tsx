@@ -9,6 +9,11 @@ import {
   IconHome,
   IconFolder,
   IconCheckSquare,
+  IconFileText,
+  IconMessageSquare,
+  IconVote,
+  IconBarChart,
+  IconStar,
   IconUsers,
   IconActivity,
   IconSettings,
@@ -17,12 +22,35 @@ import {
 } from '@/components/icons';
 import { useCommandPalette } from '@/features/command/use-command-palette';
 import { matchTasksSubNav } from '@/features/tasks/lib/task-subnav-match';
+import { useTotalChatUnreadCount } from '@/features/chats/hooks/useChats';
 
 const navigation = [
   {
     section: 'Main',
     items: [
       { href: '/', label: 'Dashboard', icon: IconHome, exact: true },
+      {
+        href: '/proposals',
+        label: 'Proposals',
+        icon: IconFileText,
+        exact: false,
+        subLinks: [
+          { href: '/proposals', label: 'All Proposals' },
+          { href: '/proposals/new', label: 'New Proposal' },
+        ],
+      },
+      {
+        href: '/polls',
+        label: 'Active Polls',
+        icon: IconVote,
+        exact: false,
+      },
+      {
+        href: '/chats',
+        label: 'Chats',
+        icon: IconMessageSquare,
+        exact: false,
+      },
       {
         href: '/projects',
         label: 'Projects',
@@ -60,7 +88,14 @@ const navigation = [
           { href: '/organizations', label: 'My Organizations' },
         ],
       },
+      {
+        href: '/analytics',
+        label: 'Analytics',
+        icon: IconBarChart,
+        exact: false,
+      },
       { href: '/activity', label: 'Activity', icon: IconActivity, exact: false },
+      { href: '/billing', label: 'Billing & Plan', icon: IconStar, exact: false },
       {
         href: '/settings',
         label: 'Settings',
@@ -79,6 +114,7 @@ export function Sidebar() {
   const searchParams = useSearchParams();
   const { sidebarOpen, setSidebarOpen } = useUIStore();
   const { open: openPalette } = useCommandPalette();
+  const { data: totalUnreadChats } = useTotalChatUnreadCount();
 
   function closeMobileSidebar() {
     setSidebarOpen(false);
@@ -105,7 +141,7 @@ export function Sidebar() {
             <IconBolt className="h-5 w-5 text-white" />
           </div>
           <Link href="/" className="text-[17px] font-bold tracking-tight text-neutral-900">
-            TaskForge
+            AgoraFlow
           </Link>
         </div>
 
@@ -147,6 +183,7 @@ export function Sidebar() {
                       label={item.label}
                       icon={item.icon}
                       isActive={isActive}
+                      badge={item.href === '/chats' ? totalUnreadChats : undefined}
                       onClick={closeMobileSidebar}
                       subLinks={item.subLinks}
                       subLinkIsActive={
@@ -164,15 +201,14 @@ export function Sidebar() {
 
         {/* Footer */}
         <div className="shrink-0 border-t border-neutral-100 p-4">
-          <div className="rounded-xl bg-gradient-to-br from-primary-50 to-primary-100/50 p-3.5 border border-primary-200/50">
-            <p className="text-xs font-semibold text-primary-800">TaskForge Pro</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-primary-600/80">
-              Unlock advanced analytics, automations, and more.
-            </p>
-            <button className="mt-2.5 w-full rounded-lg bg-primary-600 px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-primary-700 cursor-pointer">
-              Upgrade Now
-            </button>
-          </div>
+          <Link
+            href="/settings"
+            onClick={closeMobileSidebar}
+            className="flex items-center justify-between rounded-xl border border-neutral-200/80 bg-neutral-50/70 px-3.5 py-2.5 text-xs font-medium text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-100"
+          >
+            <span>Workspace settings</span>
+            <IconSettings className="h-4 w-4 text-neutral-400" />
+          </Link>
         </div>
       </aside>
     </>

@@ -6,8 +6,19 @@
 export const REALTIME_EVENT_PREFIXES = [
   'task.',
   'project.',
+  'milestone.',
   'member.',
+  'subgroup.',
+  'organization.',
   'subscription.',
+  'proposal.',
+  'comment.',
+  'vote.',
+  'ai.',
+  'analytics.',
+  'attachment.',
+  'invoice.',
+  'chat.',
 ] as const;
 
 export function isRealtimeEvent(eventType: string): boolean {

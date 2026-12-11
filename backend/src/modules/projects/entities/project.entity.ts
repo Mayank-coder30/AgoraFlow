@@ -34,6 +34,9 @@ export class Project {
   @Column({ name: 'created_by' })
   createdBy: string;
 
+  @Column({ name: 'source_proposal_id', type: 'uuid', nullable: true, unique: true })
+  sourceProposalId: string | null;
+
   @ManyToOne(() => User)
   @JoinColumn({ name: 'created_by' })
   creator: User;

@@ -47,7 +47,25 @@ apiClient.interceptors.response.use(
       _retry?: boolean;
     };
 
-    if (error.response?.status !== 401 || originalRequest._retry) {
+    const PUBLIC_AUTH_PATHS = [
+      '/auth/login',
+      '/auth/register',
+      '/auth/refresh',
+      '/auth/verify-email',
+      '/auth/reset-password',
+      '/auth/forgot-password',
+      '/auth/resend-verification-email',
+    ];
+    const isPublicAuthCall = PUBLIC_AUTH_PATHS.some((path) =>
+      originalRequest?.url?.includes(path),
+    );
+
+    if (
+      error.response?.status !== 401 ||
+      !originalRequest ||
+      originalRequest._retry ||
+      isPublicAuthCall
+    ) {
       return Promise.reject(error);
     }
 

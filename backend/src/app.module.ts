@@ -9,6 +9,7 @@ import {
   redisConfig,
   authConfig,
   billingConfig,
+  aiConfig,
   mailConfig,
   envValidationSchema,
 } from './config';
@@ -19,11 +20,12 @@ import { QueueProducerModule } from './infrastructure/queue';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { ThrottlerRedisStorage } from './infrastructure/redis/throttler-redis.storage';
 
-// Guards (order: Throttler → JWT → OrgMembership → Roles)
+// Guards (order: JWT → Throttler → OrgMembership → Roles → Permissions)
 import { CustomThrottlerGuard } from './common/guards/custom-throttler.guard';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { OrgMembershipGuard } from './common/guards/org-membership.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { PermissionsGuard } from './common/guards/permissions.guard';
 
 // Business modules
 import { AuthModule } from './modules/auth/auth.module';
@@ -31,10 +33,17 @@ import { UsersModule } from './modules/users/users.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { TasksModule } from './modules/tasks/tasks.module';
+import { ProposalsModule } from './modules/proposals/proposals.module';
+import { CommentsModule } from './modules/comments/comments.module';
+import { VotingModule } from './modules/voting/voting.module';
+import { AiModule } from './modules/ai/ai.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { ActivityModule } from './modules/activity/activity.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { AttachmentsModule } from './modules/attachments/attachments.module';
+import { ChatModule } from './modules/chat/chat.module';
 import { MailModule } from './modules/mail/mail.module';
 import { HealthModule } from './modules/health/health.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
@@ -44,7 +53,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
     // Global config
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [databaseConfig, redisConfig, authConfig, billingConfig, mailConfig],
+      load: [databaseConfig, redisConfig, authConfig, billingConfig, aiConfig, mailConfig],
       validationSchema: envValidationSchema,
       validationOptions: { abortEarly: false },
     }),
@@ -91,10 +100,17 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
     OrganizationsModule,
     ProjectsModule,
     TasksModule,
+    ProposalsModule,
+    CommentsModule,
+    VotingModule,
+    AiModule,
+    AnalyticsModule,
     ActivityModule,
     RealtimeModule,
     NotificationsModule,
     BillingModule,
+    AttachmentsModule,
+    ChatModule,
     MailModule,
 
     // Queue producers (worker runs as separate process)
@@ -103,10 +119,12 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
   providers: [
     { provide: ThrottlerStorage, useClass: ThrottlerRedisStorage },
     // Global guards — execution order follows registration order
-    { provide: APP_GUARD, useClass: CustomThrottlerGuard },
+    // JwtAuthGuard runs before CustomThrottlerGuard so req.user.userId is available for per-user throttling
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: CustomThrottlerGuard },
     { provide: APP_GUARD, useClass: OrgMembershipGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })
 export class AppModule implements NestModule {

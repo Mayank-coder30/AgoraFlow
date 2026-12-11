@@ -3,11 +3,10 @@
 import { useMemo } from 'react';
 import { useDashboardModals } from '@/components/layout/dashboard-modals-context';
 import { useAuthStore } from '@/store/auth.store';
-import { useOrganizations } from '@/features/organizations/hooks/useOrganizations';
+import { useOrganizations, useOrgMembers } from '@/features/organizations/hooks/useOrganizations';
 import { useOrgWorkspaceContext } from '@/features/organizations/hooks/useOrgWorkspaceContext';
-import { useProjects } from '@/features/projects/hooks/useProjects';
+import { useAnalyticsOverview } from '@/features/analytics/hooks/useAnalytics';
 import { useTasks } from '@/features/tasks/hooks/useTasks';
-import { useOrgMembers, usePendingInvites } from '@/features/organizations/hooks/useOrganizations';
 import { useActivity } from '@/features/activity/hooks/useActivity';
 import { TasksTrendChart } from '@/features/dashboard/components/tasks-trend-chart';
 import {
@@ -26,10 +25,8 @@ import {
   UpcomingDeadlinesCard,
 } from '@/features/dashboard/components';
 import { getDashboardMaturity } from '@/features/dashboard/hooks/useDashboardMaturity';
-import { shouldUseTrendLowDataPlaceholder } from '@/features/dashboard/lib/chart-data';
 import { PageSkeleton } from '@/components/ui/page-skeleton';
 import { ErrorState } from '@/components/ui/error-state';
-import type { Task } from '@/types';
 import { IconActivity, IconCheckSquare } from '@/components/icons';
 
 export default function DashboardPage() {
@@ -44,11 +41,11 @@ export default function DashboardPage() {
   const { hasAnyOrganization, hasValidOrgContext } = useOrgWorkspaceContext();
 
   const {
-    data: projectsData,
-    isLoading: projectsLoading,
-    isError: projectsError,
-    refetch: refetchProjects,
-  } = useProjects();
+    data: overview,
+    isLoading: overviewLoading,
+    isError: overviewError,
+    refetch: refetchOverview,
+  } = useAnalyticsOverview(14);
 
   const {
     data: tasksData,
@@ -56,30 +53,29 @@ export default function DashboardPage() {
     isError: tasksError,
     refetch: refetchTasks,
   } = useTasks({
-    limit: 100,
+    limit: 50,
   });
 
   const { data: activityData } = useActivity({ limit: 10 });
-  const { data: members, isLoading: membersLoading } = useOrgMembers();
-  const { data: pendingInvites, isLoading: invitesLoading } = usePendingInvites();
+  const { data: members } = useOrgMembers();
 
-  const totalProjects = projectsData?.meta?.total ?? 0;
-  const totalTasks = tasksData?.meta?.total ?? 0;
-  const totalMembers = members?.length ?? 0;
-  const pendingInviteCount = pendingInvites?.length ?? 0;
+  const totalProjects = overview?.projectsCount ?? 0;
+  const totalTasks = overview?.tasks.total ?? 0;
+  const totalMembers = overview?.membersCount ?? members?.length ?? 0;
+  const pendingInviteCount = overview?.pendingInvitesCount ?? 0;
   const allTasks = useMemo(() => tasksData?.data ?? [], [tasksData?.data]);
 
-  const todoCount = useMemo(() => allTasks.filter((t: Task) => t.status === 'todo').length, [allTasks]);
-  const inProgressCount = useMemo(
-    () => allTasks.filter((t: Task) => t.status === 'in_progress').length,
-    [allTasks],
-  );
-  const doneCount = useMemo(() => allTasks.filter((t: Task) => t.status === 'done').length, [allTasks]);
-  const completionRate = totalTasks > 0 ? Math.round((doneCount / totalTasks) * 100) : 0;
+  const todoCount = overview?.tasks.todo ?? 0;
+  const inProgressCount = overview?.tasks.inProgress ?? 0;
+  const doneCount = overview?.tasks.done ?? 0;
+  const completionRate = overview?.tasks.completionRate ?? 0;
   const activeTaskCount = todoCount + inProgressCount;
 
   const maturity = getDashboardMaturity(totalProjects, totalTasks);
-  const trendLowData = totalTasks > 0 && shouldUseTrendLowDataPlaceholder(allTasks);
+  const taskFlowSeries = useMemo(() => overview?.taskFlow ?? [], [overview?.taskFlow]);
+  const trendLowData =
+    totalTasks > 0 &&
+    taskFlowSeries.filter((p) => p.created > 0 || p.completed > 0).length < 2;
 
   const activityItems = activityData?.data ?? [];
 
@@ -118,15 +114,15 @@ export default function DashboardPage() {
     );
   }
 
-  const dataLoading = projectsLoading || tasksLoading || membersLoading || invitesLoading;
-  const dataError = projectsError || tasksError;
+  const dataLoading = overviewLoading || tasksLoading;
+  const dataError = overviewError || tasksError;
 
   if (dataLoading) {
     return <PageSkeleton variant="dashboard" />;
   }
 
   if (dataError) {
-    return <ErrorState onRetry={() => { refetchProjects(); refetchTasks(); }} />;
+    return <ErrorState onRetry={() => { refetchOverview(); refetchTasks(); }} />;
   }
 
   const taskFlowBody =
@@ -147,7 +143,7 @@ export default function DashboardPage() {
         minHeight={240}
       />
     ) : (
-      <TasksTrendChart tasks={allTasks} height={340} />
+      <TasksTrendChart serverSeries={taskFlowSeries} height={340} />
     );
 
   const statusBody =

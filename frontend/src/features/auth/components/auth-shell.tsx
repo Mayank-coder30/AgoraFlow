@@ -20,7 +20,7 @@ const defaultTitle = (
   </>
 );
 const defaultDescription =
-  'Multi-tenant project management for teams that plan, track, and deliver without the noise.';
+  'Ideas. Decisions. Execution. Collaborative decision-making and project management without the noise.';
 
 export function AuthShell({
   children,
@@ -48,7 +48,7 @@ export function AuthShell({
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-600 shadow-sm ring-1 ring-black/5">
               <IconBolt className="h-5 w-5 text-white" />
             </div>
-            <span className="text-[15px] font-bold tracking-tight text-neutral-900">TaskForge</span>
+            <span className="text-[15px] font-bold tracking-tight text-neutral-900">AgoraFlow</span>
           </div>
 
           {/* Form column */}

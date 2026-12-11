@@ -13,7 +13,7 @@ import { User } from '../../users/entities/user.entity';
 @Entity('invites')
 @Index('IDX_active_invite_per_org_email', ['organizationId', 'email'], {
   unique: true,
-  where: '"used_at" IS NULL',
+  where: '"used_at" IS NULL AND "revoked_at" IS NULL AND "email" IS NOT NULL',
 })
 export class Invite {
   @PrimaryGeneratedColumn('uuid')
@@ -36,11 +36,20 @@ export class Invite {
   @Column({ default: 'member' })
   role: string;
 
+  @Column({ name: 'max_uses', type: 'int', default: 1 })
+  maxUses: number;
+
+  @Column({ name: 'uses_count', type: 'int', default: 0 })
+  usesCount: number;
+
   @Column({ name: 'expires_at' })
   expiresAt: Date;
 
   @Column({ name: 'used_at', type: 'timestamp', nullable: true })
   usedAt: Date | null;
+
+  @Column({ name: 'revoked_at', type: 'timestamptz', nullable: true })
+  revokedAt: Date | null;
 
   @Column({ name: 'created_by' })
   createdBy: string;

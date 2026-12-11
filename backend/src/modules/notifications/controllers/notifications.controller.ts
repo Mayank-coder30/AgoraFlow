@@ -1,7 +1,8 @@
-import { Controller, Get, Post, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Param, Query, ParseUUIDPipe } from '@nestjs/common';
 import { NotificationsService } from '../services/notifications.service';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { RequestContext } from '../../../shared/interfaces';
+import { PaginationDto } from '../../../shared/dto';
 
 @Controller('notifications')
 export class NotificationsController {
@@ -10,13 +11,12 @@ export class NotificationsController {
   @Get()
   async list(
     @CurrentUser() user: RequestContext,
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
+    @Query() query: PaginationDto,
   ) {
     return this.notificationsService.findByUser(
       user.userId,
-      page ? parseInt(page, 10) : 1,
-      limit ? parseInt(limit, 10) : 20,
+      query.page ?? 1,
+      query.limit ?? 20,
     );
   }
 
@@ -29,7 +29,7 @@ export class NotificationsController {
   @Post(':id/read')
   async markAsRead(
     @CurrentUser() user: RequestContext,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ) {
     await this.notificationsService.markAsRead(id, user.userId);
     return { message: 'Notification marked as read' };

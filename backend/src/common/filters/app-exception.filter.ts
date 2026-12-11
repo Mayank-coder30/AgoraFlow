@@ -3,10 +3,11 @@ import {
   Catch,
   ArgumentsHost,
   HttpException,
+  ServiceUnavailableException,
   Logger,
 } from '@nestjs/common';
 import { Response } from 'express';
-import { AppError } from '../../shared/errors';
+import { AppError, ErrorCodes } from '../../shared/errors';
 
 @Catch()
 export class AppExceptionFilter implements ExceptionFilter {
@@ -36,11 +37,51 @@ export class AppExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
+      const exceptionResponse = exception.getResponse();
+
+      // Preserve Terminus health check payloads on 503
+      if (
+        exception instanceof ServiceUnavailableException &&
+        typeof exceptionResponse === 'object' &&
+        exceptionResponse !== null &&
+        'status' in exceptionResponse &&
+        (exceptionResponse as { status: unknown }).status === 'error'
+      ) {
+        return response.status(status).json(exceptionResponse);
+      }
+
+      let message = exception.message;
+      let code: string = 'HTTP_ERROR';
+      let details: string[] | undefined;
+
+      if (typeof exceptionResponse === 'string') {
+        message = exceptionResponse;
+      } else if (
+        typeof exceptionResponse === 'object' &&
+        exceptionResponse !== null
+      ) {
+        const body = exceptionResponse as {
+          message?: string | string[];
+          code?: string;
+        };
+        if (Array.isArray(body.message) && body.message.length > 0) {
+          details = body.message.filter((m): m is string => typeof m === 'string');
+          message = details.join('; ');
+          code = ErrorCodes.VALIDATION_ERROR;
+        } else if (typeof body.message === 'string' && body.message.trim()) {
+          message = body.message;
+        }
+        if (typeof body.code === 'string' && body.code.trim()) {
+          code = body.code;
+        }
+      }
+
       return response.status(status).json({
         success: false,
         error: {
-          code: 'HTTP_ERROR',
-          message: exception.message,
+          code,
+          message,
+          ...(details ? { details } : {}),
         },
       });
     }

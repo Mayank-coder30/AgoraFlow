@@ -20,6 +20,11 @@ export class ActivityListener {
     await this.activityService.log(event);
   }
 
+  @OnEvent('milestone.*')
+  async handleMilestoneEvent(event: DomainEvent) {
+    await this.activityService.log(event);
+  }
+
   @OnEvent('member.*')
   async handleMemberEvent(event: DomainEvent) {
     await this.activityService.log(event);
@@ -37,6 +42,36 @@ export class ActivityListener {
 
   @OnEvent('user.*')
   async handleUserEvent(event: DomainEvent) {
+    await this.activityService.log(event);
+  }
+
+  @OnEvent('proposal.*')
+  async handleProposalEvent(event: DomainEvent) {
+    await this.activityService.log(event);
+  }
+
+  @OnEvent('comment.*')
+  async handleCommentEvent(event: DomainEvent) {
+    await this.activityService.log(event);
+  }
+
+  @OnEvent('vote.*')
+  async handleVoteEvent(event: DomainEvent) {
+    await this.activityService.log(event);
+  }
+
+  @OnEvent('ai.*')
+  async handleAiEvent(event: DomainEvent) {
+    await this.activityService.log(event);
+  }
+
+  @OnEvent('analytics.*')
+  async handleAnalyticsEvent(event: DomainEvent) {
+    await this.activityService.log(event);
+  }
+
+  @OnEvent('attachment.*')
+  async handleAttachmentEvent(event: DomainEvent) {
     await this.activityService.log(event);
   }
 }

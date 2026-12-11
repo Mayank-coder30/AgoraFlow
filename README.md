@@ -1,10 +1,10 @@
-![TaskForge Dashboard](screenshots/dashboard/1.png)
+![AgoraFlow Dashboard](screenshots/dashboard/1.png)
 
-# TaskForge — Multi-Tenant SaaS Project Management Platform
+# AgoraFlow — Ideas. Decisions. Execution.
 
-TaskForge is a production-grade SaaS project management platform built with **Next.js, NestJS, PostgreSQL, Redis, Socket.IO, Stripe, Docker, and CI/CD**.
+AgoraFlow is an AI-powered collaborative decision-making and multi-tenant SaaS project management platform built with **Next.js, NestJS, PostgreSQL, Redis, Socket.IO, Google Gemini, Stripe, Docker, and CI/CD**.
 
-It includes organization-based multi-tenancy, role-based access control, Kanban task management, real-time notifications, email workflows, billing architecture, and a polished dashboard UI.
+It combines organization-based multi-tenancy, subgroups, role-based access control, proposals, discussions, Gemini AI intelligence, voting, proposal-to-project conversion, Kanban task management, real-time group & subgroup chats, notifications, email workflows, and subscription billing.
 
 ## Live Demo
 
@@ -99,7 +99,7 @@ Split-panel auth with shared branding.
 
 ---
 
-## Use TaskForge as a Reference For
+## Use AgoraFlow as a Reference For
 
 - Building multi-tenant SaaS apps
 - Structuring a Next.js + NestJS monorepo
@@ -233,7 +233,7 @@ SMTP_PORT=587
 SMTP_SECURE=false
 SMTP_USER=
 SMTP_PASS=
-SMTP_FROM=TaskForge <noreply@taskforge.io>
+SMTP_FROM=AgoraFlow <noreply@agoraflow.io>
 
 # Stripe (optional in development)
 STRIPE_SECRET_KEY=
@@ -254,7 +254,7 @@ NEXT_PUBLIC_SOCKET_URL=http://localhost:3000
 
 ### Using Nodemailer with SMTP
 
-TaskForge uses Nodemailer for transactional emails. Configure SMTP credentials in your backend `.env`:
+AgoraFlow uses Nodemailer for transactional emails. Configure SMTP credentials in your backend `.env`:
 
 ```bash
 SMTP_HOST=smtp.gmail.com      # Or any SMTP provider
@@ -262,7 +262,7 @@ SMTP_PORT=587
 SMTP_SECURE=false
 SMTP_USER=your-email@gmail.com
 SMTP_PASS=your-app-password
-SMTP_FROM=TaskForge <noreply@yourdomain.com>
+SMTP_FROM=AgoraFlow <noreply@yourdomain.com>
 ```
 
 ### Testing with Mailtrap/Ethereal
@@ -290,7 +290,7 @@ When SMTP is not configured, emails are logged to console for development visibi
 
 ## WebSocket Notifications
 
-TaskForge uses Socket.IO for real-time notifications:
+AgoraFlow uses Socket.IO for real-time notifications and group/subgroup chats:
 
 1. **Connection**: Client connects with JWT token in handshake auth
 2. **Rooms**: Users join `user:{id}` (personal) and `org:{orgId}` (team) rooms
@@ -377,6 +377,18 @@ Client -> Next.js -> NestJS API
 Contributions are welcome! Please read the [Contributing Guide](CONTRIBUTING.md) before submitting a pull request.
 
 See the [open issues](https://github.com/engmaryamameen/TaskForge/issues) for a list of known issues and planned features.
+
+---
+
+### Acknowledgements
+
+AgoraFlow is built upon the open-source TaskForge project, originally created by engmaryamameen.
+
+Original repository: https://github.com/engmaryamameen/TaskForge
+
+The original project is licensed under the MIT License. Its original copyright and license notices have been retained.
+
+AgoraFlow includes additional modifications, integrations, features and original contributions.
 
 ---
 

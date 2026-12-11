@@ -18,6 +18,8 @@ export interface Command {
 export function getNavigationCommands(): Command[] {
   return [
     { id: 'nav-dashboard', label: 'Go to Dashboard', group: 'navigation', run: (ctx) => ctx.navigate('/') },
+    { id: 'nav-proposals', label: 'Go to Proposals', group: 'navigation', run: (ctx) => ctx.navigate('/proposals') },
+    { id: 'nav-polls', label: 'Go to Active Polls', group: 'navigation', run: (ctx) => ctx.navigate('/polls') },
     { id: 'nav-projects', label: 'Go to Projects', group: 'navigation', run: (ctx) => ctx.navigate('/projects') },
     { id: 'nav-tasks', label: 'Go to Tasks', group: 'navigation', run: (ctx) => ctx.navigate('/tasks') },
     { id: 'nav-organizations', label: 'Go to Organizations', group: 'navigation', run: (ctx) => ctx.navigate('/organizations') },
@@ -30,6 +32,7 @@ export function getActionCommands(): Command[] {
   return [
     { id: 'action-create-task', label: 'Create Task', group: 'action', shortcut: 'Ctrl+N', run: (ctx) => ctx.openTaskModal() },
     { id: 'action-create-project', label: 'Create Project', group: 'action', run: (ctx) => ctx.openProjectModal() },
+    { id: 'action-create-proposal', label: 'Create Proposal', group: 'action', run: (ctx) => ctx.navigate('/proposals/new') },
   ];
 }
 

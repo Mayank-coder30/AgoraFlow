@@ -35,6 +35,7 @@ interface FormErrors {
 function RegisterPageContent() {
   const searchParams = useSearchParams();
   const prefillEmail = searchParams.get('email') ?? '';
+  const redirect = searchParams.get('redirect') ?? undefined;
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState(prefillEmail);
@@ -101,7 +102,7 @@ function RegisterPageContent() {
           every sprint.
         </>
       }
-      panelDescription="Join teams that use TaskForge to plan, track, and deliver projects with confidence."
+      panelDescription="Ideas. Decisions. Execution. Join teams that use AgoraFlow to turn proposals into delivered projects."
     >
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col lg:block lg:flex-none">
         <div className={AUTH_MOBILE_SCROLL_COLUMN}>
@@ -181,7 +182,10 @@ function RegisterPageContent() {
 
           <div className={AUTH_FOOTER_LINKS}>
             Already have an account?{' '}
-            <Link href="/login" className="font-semibold text-primary-600 transition hover:text-primary-700">
+            <Link
+              href={redirect ? `/login?redirect=${encodeURIComponent(redirect)}` : '/login'}
+              className="font-semibold text-primary-600 transition hover:text-primary-700"
+            >
               Sign in
             </Link>
           </div>

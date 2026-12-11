@@ -1,15 +1,33 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import { useOrgMembers } from '@/features/organizations/hooks/useOrganizations';
-import { useProjects } from '@/features/projects/hooks/useProjects';
+import { useEffect, useState, useCallback, useMemo } from 'react';
+import {
+  useCurrentOrgRole,
+  useOrgMembers,
+} from '@/features/organizations/hooks/useOrganizations';
+import {
+  useProjectMilestones,
+  useProjects,
+} from '@/features/projects/hooks/useProjects';
+import {
+  useAddTaskDependency,
+  useDeleteTask,
+  useRemoveTaskDependency,
+  useTaskDependencies,
+  useTasksByProject,
+} from '@/features/tasks/hooks/useTasks';
+import { useAuthStore } from '@/store/auth.store';
 import type { Task, Membership, Project } from '@/types';
-import { TaskStatus } from '@/types';
+import { Role, TaskStatus } from '@/types';
 import { getTaskDueLabel } from '@/features/tasks/lib/due-date-label';
 import { formatTaskPriority, formatTaskStatus } from '@/lib/utils';
+import { getErrorMessage } from '@/lib/utils/error-messages';
+import { useToast } from '@/components/toast';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/avatar';
+import { Select } from '@/components/ui/select';
+import { AttachmentsPanel } from '@/features/attachments/components/attachments-panel';
 import {
   IconX,
   IconEdit,
@@ -61,6 +79,9 @@ export function TaskDetailsDrawer({
   onClose,
   onEdit,
 }: TaskDetailsDrawerProps) {
+  const toast = useToast();
+  const currentUserId = useAuthStore((s) => s.user?.id);
+  const currentRole = useCurrentOrgRole();
   const { data: members } = useOrgMembers();
   const { data: projectsData } = useProjects();
   const projects = projectsData?.data;
@@ -69,10 +90,35 @@ export function TaskDetailsDrawer({
   const [panelTask, setPanelTask] = useState<Task | null>(null);
   const [visible, setVisible] = useState(false);
   const [animating, setAnimating] = useState(false);
+  const [selectedBlockerId, setSelectedBlockerId] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const activeTaskId = panelTask?.id ?? '';
+  const activeProjectId = panelTask?.projectId ?? '';
+  const { data: dependencies } = useTaskDependencies(activeTaskId);
+  const { data: projectTasksData } = useTasksByProject(activeProjectId, {
+    limit: 100,
+  });
+  const { data: milestones } = useProjectMilestones(activeProjectId);
+  const addDependency = useAddTaskDependency(activeTaskId);
+  const removeDependency = useRemoveTaskDependency(activeTaskId);
+  const deleteTask = useDeleteTask();
+
+  const blockerCandidateOptions = useMemo(() => {
+    const existingBlockerIds = new Set(
+      dependencies?.blockedBy.map((d) => d.id) ?? [],
+    );
+    const items = (projectTasksData?.data ?? []).filter(
+      (t) => t.id !== activeTaskId && !existingBlockerIds.has(t.id),
+    );
+    return items.map((t) => ({ value: t.id, label: t.title }));
+  }, [projectTasksData?.data, dependencies?.blockedBy, activeTaskId]);
 
   useEffect(() => {
     if (isOpen && task) {
       setPanelTask(task);
+      setSelectedBlockerId('');
+      setConfirmDelete(false);
       setVisible(true);
       requestAnimationFrame(() => {
         requestAnimationFrame(() => setAnimating(true));
@@ -115,6 +161,42 @@ export function TaskDetailsDrawer({
     ? members?.find((m: Membership) => m.userId === panelTask.assignedTo)
     : null;
   const project = projects?.find((p: Project) => p.id === panelTask.projectId);
+  const milestone = panelTask.milestoneId
+    ? milestones?.find((m) => m.id === panelTask.milestoneId)
+    : null;
+  const canDelete =
+    currentRole === Role.ADMIN || panelTask.createdBy === currentUserId;
+
+  async function handleAddDependency() {
+    if (!selectedBlockerId || !panelTask) return;
+    try {
+      await addDependency.mutateAsync(selectedBlockerId);
+      setSelectedBlockerId('');
+      toast.success({ title: 'Blocking task added' });
+    } catch (err) {
+      toast.error({ title: getErrorMessage(err as Error) });
+    }
+  }
+
+  async function handleRemoveDependency(dependsOnTaskId: string) {
+    try {
+      await removeDependency.mutateAsync(dependsOnTaskId);
+      toast.success({ title: 'Dependency removed' });
+    } catch (err) {
+      toast.error({ title: getErrorMessage(err as Error) });
+    }
+  }
+
+  async function handleDeleteTask() {
+    if (!panelTask) return;
+    try {
+      await deleteTask.mutateAsync(panelTask.id);
+      toast.success({ title: 'Task deleted' });
+      onClose();
+    } catch (err) {
+      toast.error({ title: getErrorMessage(err as Error) });
+    }
+  }
   const dueLabel = getTaskDueLabel(panelTask.dueDate, panelTask.status);
   const isDueUrgent =
     dueLabel === 'Overdue' ||
@@ -230,6 +312,18 @@ export function TaskDetailsDrawer({
                   </DetailRow>
                 )}
 
+                {milestone && (
+                  <DetailRow
+                    icon={<IconCalendar className="h-5 w-5" />}
+                    iconClass="bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100/80"
+                    label="Milestone"
+                  >
+                    <p className="truncate text-sm font-semibold text-neutral-900">
+                      {milestone.title}
+                    </p>
+                  </DetailRow>
+                )}
+
                 <DetailRow
                   icon={<IconCalendar className="h-5 w-5" />}
                   iconClass={
@@ -272,22 +366,164 @@ export function TaskDetailsDrawer({
                 </DetailRow>
               </div>
             </section>
+
+            {/* Task Dependencies */}
+            <section>
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-400">
+                Dependencies
+              </h3>
+              <div className="mt-3 space-y-3 rounded-xl border border-neutral-100 bg-white p-4 shadow-xs">
+                <div>
+                  <p className="text-xs font-semibold text-neutral-700">
+                    Blocked by ({dependencies?.blockedBy.length ?? 0})
+                  </p>
+                  {dependencies?.blockedBy.length ? (
+                    <ul className="mt-2 space-y-1.5">
+                      {dependencies.blockedBy.map((dep) => (
+                        <li
+                          key={dep.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium text-neutral-900">
+                              {dep.title}
+                            </p>
+                            <span className="text-[10px] uppercase text-neutral-500">
+                              {formatTaskStatus(dep.status)}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveDependency(dep.id)}
+                            disabled={removeDependency.isPending}
+                            className="cursor-pointer text-[11px] font-medium text-danger-600 hover:underline"
+                          >
+                            Remove
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-xs text-neutral-400">
+                      No blocking tasks.
+                    </p>
+                  )}
+                </div>
+
+                {blockerCandidateOptions.length > 0 && (
+                  <div className="flex items-center gap-2 border-t border-neutral-100 pt-3">
+                    <div className="min-w-0 flex-1">
+                      <Select
+                        id="task-add-blocker"
+                        value={selectedBlockerId}
+                        onChange={setSelectedBlockerId}
+                        options={blockerCandidateOptions}
+                        placeholder="Select blocking task..."
+                        size="sm"
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={!selectedBlockerId || addDependency.isPending}
+                      onClick={handleAddDependency}
+                    >
+                      Add
+                    </Button>
+                  </div>
+                )}
+
+                {(dependencies?.blocking.length ?? 0) > 0 && (
+                  <div className="border-t border-neutral-100 pt-3">
+                    <p className="text-xs font-semibold text-neutral-700">
+                      Blocking ({dependencies!.blocking.length})
+                    </p>
+                    <ul className="mt-1.5 space-y-1">
+                      {dependencies!.blocking.map((child) => (
+                        <li
+                          key={child.id}
+                          className="truncate text-xs text-neutral-600"
+                        >
+                          &bull; {child.title} ({formatTaskStatus(child.status)})
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Attachments */}
+            <section>
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-400">
+                Attachments
+              </h3>
+              <div className="mt-3">
+                <AttachmentsPanel
+                  entityType="task"
+                  entityId={panelTask.id}
+                  compact
+                />
+              </div>
+            </section>
           </div>
         </div>
 
         {/* Footer */}
         <footer className="border-t border-neutral-200/90 bg-linear-to-t from-neutral-50/95 to-white px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.08)]">
-          <Button
-            className="w-full shadow-md shadow-primary-600/15"
-            size="lg"
-            leftIcon={<IconEdit className="h-4 w-4" />}
-            onClick={() => {
-              onEdit(panelTask);
-              onClose();
-            }}
-          >
-            Edit task
-          </Button>
+          {confirmDelete ? (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-danger-700">
+                Delete this task permanently from the active board?
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  className="flex-1"
+                  loading={deleteTask.isPending}
+                  onClick={handleDeleteTask}
+                >
+                  Confirm Delete
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Button
+                className="flex-1 shadow-md shadow-primary-600/15"
+                size="lg"
+                leftIcon={<IconEdit className="h-4 w-4" />}
+                onClick={() => {
+                  onEdit(panelTask);
+                  onClose();
+                }}
+              >
+                Edit task
+              </Button>
+              {canDelete && (
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="lg"
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  Delete
+                </Button>
+              )}
+            </div>
+          )}
         </footer>
       </aside>
     </div>

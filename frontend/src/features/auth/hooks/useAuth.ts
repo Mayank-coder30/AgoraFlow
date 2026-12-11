@@ -22,9 +22,9 @@ export function useLogin(redirectTo?: string) {
       const { user, accessToken, refreshToken } = inner;
       setAuth(user, accessToken, refreshToken);
 
-      const socket = connectSocket(accessToken);
+      connectSocket(accessToken);
       if (user.currentOrganizationId) {
-        socket.on('connect', () => joinOrgRoom(user.currentOrganizationId!));
+        joinOrgRoom(user.currentOrganizationId);
       }
 
       router.push(redirectTo || '/');
@@ -65,9 +65,9 @@ export function useVerifyEmail(options?: VerifyEmailOptions) {
       const inner = data.data;
       if (!inner?.accessToken || !inner.user) return;
       setAuth(inner.user, inner.accessToken, inner.refreshToken);
-      const socket = connectSocket(inner.accessToken);
+      connectSocket(inner.accessToken);
       if (inner.user.currentOrganizationId) {
-        socket.on('connect', () => joinOrgRoom(inner.user.currentOrganizationId!));
+        joinOrgRoom(inner.user.currentOrganizationId);
       }
       if (redirectTo != null) router.push(redirectTo);
     },
@@ -103,7 +103,10 @@ export function useLogout() {
   const logout = useAuthStore((s) => s.logout);
 
   return useMutation({
-    mutationFn: () => authApi.logout(),
+    mutationFn: () => {
+      const refreshToken = useAuthStore.getState().refreshToken;
+      return authApi.logout(refreshToken);
+    },
     onSettled: () => {
       disconnectSocket();
       logout();

@@ -1,11 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { DataSource } from 'typeorm';
 import { randomBytes } from 'crypto';
 import { OrganizationsRepository } from '../repositories/organizations.repository';
 import { MembershipsService } from './memberships.service';
 import { UsersService } from '../../users/services/users.service';
-import { CreateOrganizationDto } from '../dto';
+import { CreateOrganizationDto, UpdateOrgSettingsDto } from '../dto';
 import { Organization } from '../entities/organization.entity';
+import { Membership } from '../entities/membership.entity';
 import { AppError } from '../../../shared/errors/app-error';
 import { ErrorCodes } from '../../../shared/errors/error-codes';
 import { EventType, Role } from '../../../shared/enums';
@@ -20,26 +22,33 @@ export class OrganizationsService {
     private readonly membershipsService: MembershipsService,
     private readonly usersService: UsersService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly dataSource: DataSource,
   ) {}
 
   async createOrganization(
     userId: string,
     dto: CreateOrganizationDto,
   ): Promise<Organization> {
-    const slug = await this.generateUniqueSlug(dto.name);
+    const name = dto.name.trim();
+    const slug = await this.generateUniqueSlug(name);
 
-    const org = await this.organizationsRepository.create({
-      name: dto.name,
-      slug,
-      createdBy: userId,
+    const org = await this.dataSource.transaction(async (manager) => {
+      const createdOrg = manager.create(Organization, {
+        name,
+        slug,
+        createdBy: userId,
+      });
+      const savedOrg = await manager.save(createdOrg);
+
+      const membership = manager.create(Membership, {
+        userId,
+        organizationId: savedOrg.id,
+        role: Role.ADMIN,
+      });
+      await manager.save(membership);
+
+      return savedOrg;
     });
-
-    // Creator becomes admin
-    await this.membershipsService.createMembership(
-      userId,
-      org.id,
-      Role.ADMIN,
-    );
 
     // Set as user's current organization
     await this.usersService.updateCurrentOrg(userId, org.id);
@@ -70,6 +79,60 @@ export class OrganizationsService {
     return this.organizationsRepository.findById(id);
   }
 
+  async updateSettings(
+    organizationId: string,
+    userId: string,
+    dto: UpdateOrgSettingsDto,
+  ): Promise<Organization> {
+    const org = await this.organizationsRepository.findById(organizationId);
+    if (!org) {
+      throw new AppError(
+        ErrorCodes.ORG_NOT_FOUND,
+        'Organization not found',
+        404,
+      );
+    }
+
+    const patch: {
+      name?: string;
+      description?: string | null;
+      restrictVotingToSubgroup?: boolean;
+      defaultQuorumPercentage?: number;
+      defaultApprovalThreshold?: number;
+    } = {};
+
+    if (dto.name !== undefined) {
+      patch.name = dto.name.trim();
+    }
+    if (dto.description !== undefined) {
+      patch.description = dto.description.trim() || null;
+    }
+    if (dto.restrictVotingToSubgroup !== undefined) {
+      patch.restrictVotingToSubgroup = dto.restrictVotingToSubgroup;
+    }
+    if (dto.defaultQuorumPercentage !== undefined) {
+      patch.defaultQuorumPercentage = dto.defaultQuorumPercentage;
+    }
+    if (dto.defaultApprovalThreshold !== undefined) {
+      patch.defaultApprovalThreshold = dto.defaultApprovalThreshold;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      await this.organizationsRepository.updateSettings(organizationId, patch);
+
+      this.eventEmitter.emit(EventType.ORGANIZATION_UPDATED, {
+        type: EventType.ORGANIZATION_UPDATED,
+        payload: { entityId: organizationId, changes: patch },
+        occurredAt: new Date(),
+        organizationId,
+        triggeredBy: userId,
+      } satisfies DomainEvent);
+    }
+
+    const updated = await this.organizationsRepository.findById(organizationId);
+    return updated ?? { ...org, ...patch };
+  }
+
   async listUserOrganizations(userId: string) {
     const memberships =
       await this.membershipsService.listUserMemberships(userId);
@@ -94,6 +157,11 @@ export class OrganizationsService {
     }
 
     await this.usersService.updateCurrentOrg(userId, organizationId);
+    return {
+      message: 'Active organization switched',
+      organizationId,
+      role: membership.role,
+    };
   }
 
   private async generateUniqueSlug(name: string): Promise<string> {

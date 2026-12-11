@@ -3,7 +3,9 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   projectsApi,
+  type CreateMilestonePayload,
   type CreateProjectPayload,
+  type UpdateMilestonePayload,
   type UpdateProjectPayload,
 } from '@/lib/api/projects.api';
 import { useOrgWorkspaceContext } from '@/features/organizations/hooks/useOrgWorkspaceContext';
@@ -25,6 +27,8 @@ export const projectKeys = {
   all: ['projects'] as const,
   list: (params?: ProjectListParams) => ['projects', 'list', normalizeParams(params)] as const,
   detail: (id: string) => ['projects', 'detail', id] as const,
+  progress: (id: string) => ['projects', 'progress', id] as const,
+  milestones: (id: string) => ['projects', 'milestones', id] as const,
 };
 
 export function useProjects(params?: ProjectListParams) {
@@ -48,6 +52,26 @@ export function useProject(id: string) {
   });
 }
 
+export function useProjectProgress(id: string) {
+  const { hasValidOrgContext } = useOrgWorkspaceContext();
+
+  return useQuery({
+    queryKey: projectKeys.progress(id),
+    queryFn: () => projectsApi.getProgress(id).then((r) => r.data.data!),
+    enabled: !!id && hasValidOrgContext,
+  });
+}
+
+export function useProjectMilestones(projectId: string) {
+  const { hasValidOrgContext } = useOrgWorkspaceContext();
+
+  return useQuery({
+    queryKey: projectKeys.milestones(projectId),
+    queryFn: () => projectsApi.listMilestones(projectId).then((r) => r.data.data!),
+    enabled: !!projectId && hasValidOrgContext,
+  });
+}
+
 export function useCreateProject() {
   const queryClient = useQueryClient();
 
@@ -55,6 +79,7 @@ export function useCreateProject() {
     mutationFn: (payload: CreateProjectPayload) => projectsApi.create(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: projectKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['billing'] });
     },
   });
 }
@@ -79,6 +104,56 @@ export function useDeleteProject() {
     mutationFn: (id: string) => projectsApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: projectKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      queryClient.invalidateQueries({ queryKey: ['billing'] });
+    },
+  });
+}
+
+export function useCreateMilestone(projectId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: CreateMilestonePayload) =>
+      projectsApi.createMilestone(projectId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: projectKeys.milestones(projectId) });
+      queryClient.invalidateQueries({ queryKey: projectKeys.progress(projectId) });
+      queryClient.invalidateQueries({ queryKey: ['activity'] });
+    },
+  });
+}
+
+export function useUpdateMilestone(projectId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      milestoneId,
+      payload,
+    }: {
+      milestoneId: string;
+      payload: UpdateMilestonePayload;
+    }) => projectsApi.updateMilestone(projectId, milestoneId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: projectKeys.milestones(projectId) });
+      queryClient.invalidateQueries({ queryKey: projectKeys.progress(projectId) });
+      queryClient.invalidateQueries({ queryKey: ['activity'] });
+    },
+  });
+}
+
+export function useDeleteMilestone(projectId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (milestoneId: string) =>
+      projectsApi.deleteMilestone(projectId, milestoneId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: projectKeys.milestones(projectId) });
+      queryClient.invalidateQueries({ queryKey: projectKeys.progress(projectId) });
+      queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      queryClient.invalidateQueries({ queryKey: ['activity'] });
     },
   });
 }

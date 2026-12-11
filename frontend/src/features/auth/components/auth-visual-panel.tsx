@@ -43,7 +43,7 @@ export function AuthVisualPanel({ title, description }: AuthVisualPanelProps) {
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/20 backdrop-blur-md">
             <IconBolt className="h-5 w-5 text-white" />
           </div>
-          <span className="text-lg font-bold tracking-tight text-white sm:text-xl">TaskForge</span>
+          <span className="text-lg font-bold tracking-tight text-white sm:text-xl">AgoraFlow</span>
         </header>
 
         <div className="mt-9 flex max-w-88 flex-col sm:mt-10 lg:mt-11 lg:max-w-96">
@@ -69,7 +69,7 @@ export function AuthVisualPanel({ title, description }: AuthVisualPanelProps) {
         </div>
 
         <p className="mt-auto pt-10 text-[12px] leading-relaxed text-white/35 lg:pt-12">
-          &copy; {new Date().getFullYear()} TaskForge — Built for engineering teams
+          &copy; {new Date().getFullYear()} AgoraFlow — Ideas. Decisions. Execution.
         </p>
       </div>
     </div>

@@ -22,6 +22,18 @@ export class Organization {
   @Index()
   slug: string;
 
+  @Column({ type: 'text', nullable: true })
+  description: string | null;
+
+  @Column({ name: 'restrict_voting_to_subgroup', type: 'boolean', default: false })
+  restrictVotingToSubgroup: boolean;
+
+  @Column({ name: 'default_quorum_percentage', type: 'int', default: 0 })
+  defaultQuorumPercentage: number;
+
+  @Column({ name: 'default_approval_threshold', type: 'int', default: 50 })
+  defaultApprovalThreshold: number;
+
   @Column({ name: 'created_by' })
   createdBy: string;
 

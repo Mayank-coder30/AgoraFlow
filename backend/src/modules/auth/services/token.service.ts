@@ -56,6 +56,16 @@ export class TokenService {
       await this.refreshTokenRepository.findValidByTokenHash(tokenHash);
 
     if (!token) {
+      // Reuse detection: if an already-revoked token is re-presented, revoke its entire family
+      const existing =
+        await this.refreshTokenRepository.findByTokenHash(tokenHash);
+      if (existing?.revokedAt) {
+        await this.revokeByFamily(existing.familyId);
+        this.logger.warn(
+          `Refresh token reuse detected for user ${existing.userId}, family ${existing.familyId} revoked`,
+        );
+      }
+
       throw new AppError(
         ErrorCodes.REFRESH_TOKEN_INVALID,
         'Invalid or expired refresh token',

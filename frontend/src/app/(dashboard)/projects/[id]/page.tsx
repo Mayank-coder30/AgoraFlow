@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useProject, useUpdateProject, useDeleteProject } from '@/features/projects/hooks/useProjects';
 import { useTasksByProject } from '@/features/tasks/hooks/useTasks';
-import { useCurrentOrgRole } from '@/features/organizations/hooks/useOrganizations';
+import { useCurrentOrgRole, useHasPermission } from '@/features/organizations/hooks/useOrganizations';
 import { useAuthStore } from '@/store/auth.store';
+import { ProjectMilestones } from '@/features/projects/components/project-milestones';
 import { TaskList } from '@/features/tasks/components/task-list';
 import { TaskListSkeleton } from '@/features/tasks/components/task-list-skeleton';
 import { TaskBoard } from '@/features/tasks/components/task-board';
@@ -15,7 +16,7 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { Role, TaskStatus, TaskPriority } from '@/types';
+import { Permission, Role, TaskStatus, TaskPriority } from '@/types';
 import { formatTaskStatus, formatTaskPriority } from '@/lib/utils';
 
 export default function ProjectDetailPage({
@@ -34,6 +35,7 @@ export default function ProjectDetailPage({
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [taskStatusFilter, setTaskStatusFilter] = useState<TaskStatus | ''>('');
   const [taskPriorityFilter, setTaskPriorityFilter] = useState<TaskPriority | ''>('');
+  const [milestoneFilter, setMilestoneFilter] = useState('');
   const [viewMode, setViewMode] = useState<'table' | 'board'>(() => {
     if (typeof window !== 'undefined') {
       return (localStorage.getItem('taskViewMode') as 'table' | 'board') || 'board';
@@ -44,6 +46,7 @@ export default function ProjectDetailPage({
   const { data: tasksData, isLoading: tasksLoading } = useTasksByProject(id, {
     status: taskStatusFilter || undefined,
     priority: taskPriorityFilter || undefined,
+    milestoneId: milestoneFilter || undefined,
   });
 
   // Project edit/delete state
@@ -55,6 +58,7 @@ export default function ProjectDetailPage({
   const [editDescription, setEditDescription] = useState('');
 
   const canEdit = currentRole === Role.ADMIN || project?.createdBy === userId;
+  const canDelete = useHasPermission(Permission.PROJECT_DELETE) || currentRole === Role.ADMIN;
 
   function openEditModal() {
     if (!project) return;
@@ -129,24 +133,44 @@ export default function ProjectDetailPage({
       </Link>
 
       {/* Project header */}
-      <div className="mb-6 flex items-start justify-between">
+      <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-neutral-900">{project.name}</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-neutral-900">{project.name}</h1>
+            {project.sourceProposalId && (
+              <Link
+                href={`/proposals/${project.sourceProposalId}`}
+                className="rounded-full border border-primary-200 bg-primary-50 px-2.5 py-0.5 text-xs font-medium text-primary-700 hover:bg-primary-100"
+              >
+                From Proposal &rarr;
+              </Link>
+            )}
+          </div>
           {project.description && (
             <p className="mt-1 text-neutral-600">{project.description}</p>
           )}
         </div>
-        {canEdit && (
+        {(canEdit || canDelete) && (
           <div className="flex gap-2">
-            <Button variant="secondary" size="sm" className="cursor-pointer" onClick={openEditModal}>
-              Edit
-            </Button>
-            <Button variant="danger" size="sm" className="cursor-pointer" onClick={() => setShowDeleteConfirm(true)}>
-              Delete
-            </Button>
+            {canEdit && (
+              <Button variant="secondary" size="sm" className="cursor-pointer" onClick={openEditModal}>
+                Edit
+              </Button>
+            )}
+            {canDelete && (
+              <Button variant="danger" size="sm" className="cursor-pointer" onClick={() => setShowDeleteConfirm(true)}>
+                Delete
+              </Button>
+            )}
           </div>
         )}
       </div>
+
+      <ProjectMilestones
+        projectId={id}
+        selectedMilestoneId={milestoneFilter}
+        onSelectMilestone={setMilestoneFilter}
+      />
 
       {/* Tasks section */}
       <div className="mb-4 flex items-center justify-between">
@@ -201,7 +225,11 @@ export default function ProjectDetailPage({
       )}
 
       {!tasksLoading && hasTasks && viewMode === 'board' && (
-        <TaskBoard tasks={tasks} projectId={id} />
+        <TaskBoard
+          tasks={tasks}
+          projectId={id}
+          hasActiveFilters={Boolean(milestoneFilter || taskPriorityFilter)}
+        />
       )}
 
       {!tasksLoading && !hasTasks && (
@@ -222,6 +250,7 @@ export default function ProjectDetailPage({
         isOpen={showTaskModal}
         onClose={() => setShowTaskModal(false)}
         projectId={id}
+        defaultMilestoneId={milestoneFilter || undefined}
       />
 
       {/* Project edit modal */}
