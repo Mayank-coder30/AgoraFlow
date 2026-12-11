@@ -57,12 +57,24 @@ Each module owns its domain completely:
 
 | Module | Owns | Never Touches |
 |---|---|---|
-| `auth/` | Authentication, JWT lifecycle, strategies | User profiles, memberships |
+| `auth/` | Authentication, JWT lifecycle, verification/reset tokens | User profiles, org memberships |
 | `users/` | User identity, profiles | Auth tokens, org data |
-| `organizations/` | Tenants, memberships, invitations | Projects, tasks |
-| `projects/` | Project CRUD, lifecycle | Auth tokens, memberships |
-| `tasks/` | Task CRUD, assignment, status | Project internals, org internals |
-| `activity/` | Audit logging (read-only consumer) | Write to any other domain |
+| `organizations/` | Tenants, memberships, subgroups, invitations | Projects, tasks, proposals |
+| `proposals/` | Proposals, lifecycle transitions, governance events | Auth tokens, raw billing |
+| `comments/` | Proposal discussion threads & sentiment updates | Voting rules, task CRUD |
+| `voting/` | Proposal votes, quorum/approval tallying | Stage decision overrides outside rules |
+| `ai/` | Gemini integration, Zod schemas, AI suggestions | Independent proposal approvals |
+| `projects/` | Project CRUD, milestones, conversion targets | Auth tokens, memberships |
+| `tasks/` | Task CRUD, assignment, status, dependencies | Project internals, org internals |
+| `attachments/` | File uploads (`IStorageService`), attachment metadata | Proposal/task business rules |
+| `chat/` | Group & subgroup chat rooms, messages, read states | Custom chat ACLs outside org/subgroups |
+| `notifications/` | In-app notifications & real-time push | Domain write logic |
+| `analytics/` | Workspace/project/governance aggregations & AI reports | Mutating operational data |
+| `billing/` | Plans, Stripe subscriptions, quotas, invoices, webhooks | Domain business logic |
+| `mail/` | SMTP templates & email delivery | Database entities |
+| `realtime/` | Socket.IO `AppGateway`, Redis adapter, room eviction | Persistent business state |
+| `health/` | `/health` Terminus DB & Redis checks | Business logic |
+| `activity/` | Audit logging (event consumer) | Write to any other domain |
 
 **Internal structure of every module:**
 
@@ -272,9 +284,9 @@ async findTasks(dto: FindTasksDto) {
 Modules never depend on concrete infrastructure. They depend on interfaces.
 
 ```
-IStorageService  → LocalStorageService (dev) / S3StorageService (prod)
-ICacheService    → MemoryCacheService (test) / RedisCacheService (prod)
-IQueueService    → SyncQueueService (test) / BullMQService (prod)
+IStorageService  → LocalStorageService (currently active implementation under uploads/)
+ICacheService    → RedisCacheService (Redis 7; mockable in unit tests)
+IQueueService    → QueueService (BullMQ over Redis 7; mockable in tests)
 ```
 
 ### How to inject

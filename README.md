@@ -1,384 +1,258 @@
-![AgoraFlow Dashboard](screenshots/dashboard/1.png)
+# AgoraFlow
 
-# AgoraFlow — Ideas. Decisions. Execution.
+**Ideas. Decisions. Execution.**
 
-AgoraFlow is an AI-powered collaborative decision-making and multi-tenant SaaS project management platform built with **Next.js, NestJS, PostgreSQL, Redis, Socket.IO, Google Gemini, Stripe, Docker, and CI/CD**.
+AgoraFlow is an AI-powered, multi-tenant collaborative decision-making, real-time messaging, and project-management SaaS platform built with Next.js 15, NestJS 11, PostgreSQL 16, Redis 7, Socket.IO, and Google Gemini.
 
-It combines organization-based multi-tenancy, subgroups, role-based access control, proposals, discussions, Gemini AI intelligence, voting, proposal-to-project conversion, Kanban task management, real-time group & subgroup chats, notifications, email workflows, and subscription billing.
-
-## Live Demo
-
-**Demo:** [https://task-forge-demo.vercel.app](https://task-forge-demo.vercel.app)
-
-### Demo Account
-
-| Field | Value |
-|---|---|
-| **Email** | `demo@taskforge.com` |
-| **Password** | `Demo@12345` |
-
-> The demo account has sample projects, tasks, members, notifications, and dashboard data pre-loaded.
+> `Proposal → Discussion → AI Analysis → Voting → Decision → Project → Tasks → Execution`
 
 ---
 
-## Why This Project Stands Out
+## Why AgoraFlow
 
-- **Multi-tenant SaaS architecture** — organization-scoped data isolation
-- **Role-based access control** — Admin / Member with guard chain enforcement
-- **Kanban board** with drag-and-drop tasks using dnd-kit
-- **Real-time notifications** using Socket.IO
-- **Email notifications** using Nodemailer
-- **Stripe subscription billing** structure
-- **JWT auth** with refresh token rotation and theft detection
-- **PostgreSQL + Redis** backend architecture
-- **Docker-based** local and production setup
-- **CI/CD pipeline** with GitHub Actions
+Modern teams typically split ideation, discussion, voting, messaging, and execution across disconnected tools — ideas are lost in chat threads, polls run without governance context, and approved initiatives must be manually reconstructed inside project trackers.
+
+AgoraFlow unifies the entire lifecycle inside one multi-tenant workspace:
+- **Startups & Engineering Teams:** Turn structured proposals into scoped milestones and Kanban tasks with dependency tracking.
+- **Software Agencies & Remote Teams:** Coordinate clients or departments with organization switching, subgroup isolation, real-time chat, and activity audit logs.
+- **Committee-Driven & Community Organizations:** Enforce quorum rules, approval thresholds, automated voting deadlines, and human-confirmed project execution.
+
+---
+
+## Key Features (Implemented)
+
+- **Multi-Tenant Organizations & Subgroups:** Create organizations, switch workspaces (`x-organization-id`), manage members and roles (`admin` / `member`), enforce **21 granular RBAC permissions**, configure governance defaults (quorum %, approval threshold %, subgroup voting restrictions), and organize teams into **subgroups**.
+- **Email & Share-Link Invitations:** Send single-use email invitations (with resend and revoke) or generate multi-use shareable invite links with configurable max uses and expiration.
+- **Authentication & Session Lifecycle:** Argon2 password hashing, mandatory 24-hour email verification, forgot/reset password links, short-lived JWT access tokens (`15m`), and rotating SHA-256 refresh tokens (`7d`) with token-family reuse detection.
+- **Proposals & 8-Stage Governance Workflow:** Draft, submit, open discussion, launch voting, enter review, approve/reject decisions, and implement approved proposals with an immutable `governance_events` timeline.
+- **Threaded Discussions:** Stage-gated comments with edit/delete controls and asynchronous comment sentiment tagging.
+- **Voting & Automated Deadlines:** Cast or update `Yes` / `No` / `Abstain` votes with real-time quorum and threshold evaluation plus BullMQ delayed deadline closing and 60-second safety sweeps (`/polls`).
+- **Google Gemini AI Intelligence (`@google/genai` + Zod):** Backend-only asynchronous workers and Admin endpoints delivering proposal summaries & category tags, comment sentiment classification, governance readiness briefs, AI project/task breakdown previews, and executive analytics reports — always keeping **mandatory human confirmation** before creating projects or tasks.
+- **Projects, Milestones, Kanban & Dependencies:** Transactional proposal-to-project conversion (`projects.source_proposal_id`), project progress tracking, milestones CRUD, `@dnd-kit` drag-and-drop Kanban board, filtered task lists, and cycle-checked DAG task dependencies.
+- **Real-Time Group & Subgroup Chat (`/chats`):** Membership-derived organization group rooms and private subgroup rooms, PostgreSQL message persistence, upward cursor pagination, `clientMessageId` idempotency, per-user unread counters, and immediate Socket.IO room eviction upon membership removal.
+- **Live Updates, Analytics & Notifications:** Redis-backed Socket.IO broadcasts (`@socket.io/redis-adapter`), persisted notification center with real-time bell counts, activity audit feed, and server-side workspace/project/governance analytics (`/analytics`).
+- **Billing, Quotas & File Attachments:** Stripe Checkout, Customer Portal, idempotent webhook processing (`processed_webhooks`), invoice history, monthly AI job quotas (`Free` / `Pro` / `Enterprise`), SMTP email templates, and 5 MB attachment uploads (`LocalStorageService` under `uploads/`).
 
 ---
 
 ## Screenshots
 
-### Dashboard & Analytics
+The images below are captures stored in [`screenshots/`](screenshots/) illustrating core workspace, authentication, organization, project, task, and notification flows.
 
-**Overview** — Stats cards, task flow over time, and status mix.
+> **Note:** These existing captures show the earlier workspace UI prior to the AgoraFlow rebrand and before capture of dedicated Governance/Proposals, Voting, AI Analysis, Group/Subgroup Chat, Analytics, and Billing screens (see our [Documentation Report](docs/DEPLOYMENT-AND-DEV.md) regarding live Chrome DevTools capture requirements).
 
-![Dashboard overview with metrics and charts](screenshots/dashboard/1.png)
+| Dashboard Overview | Dashboard Analytics & Activity |
+| :---: | :---: |
+| ![Dashboard Overview](screenshots/dashboard/1.png) | ![Dashboard Widgets](screenshots/dashboard/2.png) |
 
-**Operational view** — Workflow health, activity feed, priority mix, deadlines, and "My work."
+| Organizations & Members | Invitations |
+| :---: | :---: |
+| ![Organization Workspace](screenshots/dashboard/organization.png) | ![Send Invitation](screenshots/dashboard/send-invitation.png) |
 
-![Dashboard with workflow health and activity](screenshots/dashboard/2.png)
+| Projects & Milestones | Kanban Task Board |
+| :---: | :---: |
+| ![Projects List](screenshots/dashboard/projects.png) | ![Tasks Kanban Board](screenshots/dashboard/tasks.png) |
 
-### Kanban Board
+| Project Detail | Notifications Center |
+| :---: | :---: |
+| ![Project Detail](screenshots/dashboard/project-detail.png) | ![Notifications Dropdown](screenshots/dashboard/notifications.png) |
 
-![Kanban task board](screenshots/dashboard/tasks.png)
-
-### Projects
-
-**Project grid** — Workspace projects with search and card layout.
-
-![Projects grid](screenshots/dashboard/projects.png)
-
-**Project detail** — Single project header with board/table switcher and Kanban columns.
-
-![Project detail board view](screenshots/dashboard/project-detail.png)
-
-### Organization Members
-
-**Organizations** — Active workspace, metadata, and team access summary.
-
-![Organizations workspace](screenshots/dashboard/organization.png)
-
-**Team roster** — Members and pending invitations with role badges.
-
-![Team members and invitations](screenshots/dashboard/organization-2.png)
-
-**Invite member** — Modal with email, role, and send invitation.
-
-![Invite member modal](screenshots/dashboard/send-invitation.png)
-
-### Real-Time Notifications
-
-![Notification dropdown](screenshots/dashboard/notifications.png)
-
-### Authentication
-
-Split-panel auth with shared branding.
-
-![Login](screenshots/auth/login.png)
-
-![Create workspace — registration](screenshots/auth/register.png)
-
-![Forgot password](screenshots/auth/forgot-password.png)
-
-### Mobile & Responsive
-
-![Mobile dashboard](screenshots/mobile-view/dashboard.png)
-![Mobile project list](screenshots/mobile-view/project-list.png)
-![Mobile project detail](screenshots/mobile-view/project-detail.png)
-![Mobile organizations](screenshots/mobile-view/organization.png)
+| Login | Registration | Password Reset |
+| :---: | :---: | :---: |
+| ![Login](screenshots/auth/login.png) | ![Register](screenshots/auth/register.png) | ![Forgot Password](screenshots/auth/forgot-password.png) |
 
 ---
 
-## Use AgoraFlow as a Reference For
+## Technology Stack
 
-- Building multi-tenant SaaS apps
-- Structuring a Next.js + NestJS monorepo
-- Implementing organization-based RBAC
-- Adding real-time notifications with Socket.IO
-- Designing project/task management workflows
-- Integrating Stripe billing architecture
-- Setting up Docker and CI/CD for full-stack apps
+Verified directly against [`frontend/package.json`](frontend/package.json), [`backend/package.json`](backend/package.json), and infrastructure configs:
 
----
-
-## Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| **Frontend** | Next.js 15, React 19, TypeScript, Tailwind CSS 4 |
-| **State** | Zustand (client state), TanStack React Query (server state) |
-| **Realtime Client** | Socket.IO Client |
-| **Drag & Drop** | dnd-kit |
-| **Backend** | NestJS 11, TypeScript |
-| **Database** | PostgreSQL 16, TypeORM |
-| **Cache** | Redis 7, ioredis |
-| **Queue** | BullMQ (separate worker process) |
-| **WebSocket** | Socket.IO via NestJS Gateway |
-| **Email** | Nodemailer with SMTP |
-| **Billing** | Stripe SDK v22 |
-| **Auth** | JWT + Passport + argon2 |
-| **Logging** | Pino (structured JSON) |
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | Next.js `^15.3.1` (`15.5.29`), React `^19.1.0`, TypeScript `^5.8.3`, Tailwind CSS `^4.1.4`, TanStack Query `^5.75.2`, Zustand `^5.0.5`, Axios `^1.9.0` (`1.22.0`), React Hook Form `^7.72.1`, Zod `^4.3.6`, `@dnd-kit/*`, Recharts `^2.15.4`, `cmdk`, `lucide-react`, Socket.IO Client `^4.8.3` |
+| **Backend API & Worker** | NestJS `^11.1.19`, TypeScript `^6.0.2`, TypeORM `^0.3.28` (`0.3.31`), Class-Validator, Joi, `nestjs-pino`, `@nestjs/event-emitter`, `@nestjs/throttler`, `@nestjs/terminus` |
+| **Database & Caching** | PostgreSQL 16 (`pg ^8.20.0`), Redis 7 (`ioredis ^5.10.1`), BullMQ `^5.75.2` |
+| **Real-Time** | Socket.IO `^4.8.3` + `@socket.io/redis-adapter ^8.3.0` |
+| **AI Integration** | Google Gemini (`@google/genai ^3.9.0`) + Zod `^4.3.6` structured output validation |
+| **Auth, Email & Billing** | Passport JWT (`@nestjs/jwt ^11.0.2`), Argon2 `^0.44.0`, Nodemailer `^10.6.6`, Stripe `^22.0.2` |
+| **Infrastructure & CI/CD** | Docker & Docker Compose, Nginx (`nginx/nginx.conf`), GitHub Actions (`.github/workflows/ci.yml`), Jest `30`, Supertest |
 
 ---
 
-## Project Structure
+## Architecture Overview
 
-```
-TaskForge/
-├── frontend/                    # Next.js 15 App Router
-│   └── src/
-│       ├── app/                 # Pages (auth, dashboard)
-│       ├── components/          # UI components + layout
-│       ├── features/            # Feature modules (tasks, projects, orgs)
-│       ├── hooks/               # Shared hooks
-│       ├── lib/                 # API client, utils, socket
-│       ├── store/               # Zustand stores
-│       └── types/               # TypeScript interfaces
-│
-├── backend/                     # NestJS 11 API
-│   └── src/
-│       ├── modules/
-│       │   ├── auth/            # JWT, refresh tokens, login/register
-│       │   ├── users/           # User management
-│       │   ├── organizations/   # Multi-tenant orgs, memberships, invites
-│       │   ├── projects/        # Project CRUD
-│       │   ├── tasks/           # Task CRUD with assignment
-│       │   ├── activity/        # Audit logging
-│       │   ├── realtime/        # WebSocket gateway
-│       │   ├── notifications/   # In-app notification system
-│       │   ├── mail/            # Nodemailer email service
-│       │   ├── billing/         # Stripe subscriptions
-│       │   └── health/          # Health checks
-│       ├── infrastructure/      # Database, Redis, Queue
-│       ├── common/              # Guards, filters, decorators
-│       └── shared/              # Enums, interfaces, errors│
+AgoraFlow runs as a **Modular Monolith** split cleanly into an HTTP/WebSocket API process (`backend/src/main.ts` → `AppModule`), an isolated BullMQ background worker process (`backend/src/worker.ts` → `WorkerModule`), and the Next.js 15 App Router frontend (`frontend/`).
+
+```mermaid
+flowchart TD
+    Client["Next.js 15 App Router Frontend (:3001)"]
+    API["NestJS 11 API + Socket.IO Gateway (:3000)"]
+    Worker["NestJS BullMQ Worker Process"]
+    PG[("PostgreSQL 16 (30 Tables, 15 Migrations)")]
+    Redis[("Redis 7 (Cache, Throttle, BullMQ, Pub/Sub)")]
+    Gemini["Google Gemini API (@google/genai)"]
+    Stripe["Stripe Billing & Webhooks"]
+    SMTP["SMTP Server (Nodemailer)"]
+    Disk[("Local Attachments (uploads/)")]
+
+    Client -- "REST /api/v1 & WS /socket.io" --> API
+    API --> PG
+    API --> Redis
+    API --> Disk
+    API --> Stripe
+    API --> SMTP
+    Redis -- "AI / Governance / Notification Queues" --> Worker
+    Worker --> PG
+    Worker --> Gemini
+    Worker --> SMTP
 ```
 
+Deep-dive diagrams and flows (System, Backend, Frontend, Auth/RBAC, Governance Lifecycle, Chat Sequence, AI Pipeline, and Production Docker/Nginx):
+- [System Architecture & Diagrams](docs/ARCHITECTURE.md)
+- [Backend Developer Guide](docs/backend-dev.md)
+- [System Design Overview](docs/system-design.md)
+
 ---
 
-## Getting Started
+## Database Overview
+
+PostgreSQL 16 stores **30 TypeORM entities** governed strictly by **15 sequential migrations** (`synchronize: false`).
+
+```mermaid
+erDiagram
+    users ||--o{ memberships : "joins"
+    organizations ||--o{ memberships : "contains"
+    organizations ||--o{ organization_subgroups : "defines"
+    memberships ||--o{ membership_subgroups : "assigned"
+    organization_subgroups ||--o{ membership_subgroups : "groups"
+    organizations ||--o{ proposals : "owns"
+    proposals ||--o{ proposal_comments : "has"
+    proposals ||--o{ proposal_votes : "tallies"
+    proposals ||--o{ governance_events : "audits"
+    proposals ||--o{ proposal_ai_suggestions : "analyzes"
+    proposals ||--o| projects : "converts to"
+    projects ||--o{ project_milestones : "defines"
+    projects ||--o{ tasks : "tracks"
+    organizations ||--o{ chat_rooms : "hosts"
+    chat_rooms ||--o{ chat_messages : "stores"
+    chat_rooms ||--o{ chat_read_states : "tracks unread"
+    organizations ||--|| subscriptions : "subscribes"
+```
+
+Full table schemas, columns, foreign keys, partial unique indexes, cascades, and migrations live in [Database Design](docs/DATABASE-DESIGN.md).
+
+---
+
+## Installation and Setup
 
 ### Prerequisites
-- Node.js 20+
-- PostgreSQL 16+
-- Redis 7+
+- **Node.js 20 LTS** and **npm**
+- **Docker** (used automatically by `backend/scripts/ensure-local-infra.cjs` for local PostgreSQL 16 & Redis 7) or local PostgreSQL 16 + Redis 7 services
 
-### Backend Setup
+### Local Development Quick Start
 
 ```bash
+# 1. Clone repository
+git clone https://github.com/Mayank-coder30/AgoraFlow.git
+cd AgoraFlow
+
+# 2. Install backend & frontend dependencies
+cd backend && npm ci
+cd ../frontend && npm ci
+
+# 3. Configure environment files
+cd ../backend
+cp .env.example .env
+# Edit backend/.env: set a 32+ character JWT_SECRET, plus optional GEMINI_API_KEY, SMTP_*, and STRIPE_* keys
+```
+
+Start the database, run migrations, and launch all three processes:
+
+```bash
+# 4. Run database migrations (starts Docker Postgres + Redis automatically if needed)
 cd backend
-cp .env.example .env          # Edit with your credentials
-npm install
-npm run migration:run         # Create database tables
-npm run start:dev             # Start API on port 3000
-npm run start:worker:dev      # Start background worker (separate terminal)
+npm run migration:run
+
+# 5. Terminal 1 — NestJS API + Socket.IO server (http://localhost:3000)
+npm run start:dev
+
+# 6. Terminal 2 — BullMQ background worker (AI analysis, voting deadline close, alert emails)
+npm run start:worker:dev
+
+# 7. Terminal 3 — Next.js frontend (http://localhost:3001)
+cd ../frontend
+npm run dev
 ```
 
-### Frontend Setup
+Verify health check: `GET http://localhost:3000/api/v1/health`
 
-```bash
-cd frontend
-cp .env.local.example .env.local
-npm install
-npm run dev                   # Start on port 3001
-```
-
-### Access the App
-
-1. Open `http://localhost:3001`
-2. Register a new account
-3. Create an organization
-4. Start creating projects and tasks
+Full Docker Compose & production deployment documentation lives in [Deployment & Developer Guide](docs/DEPLOYMENT-AND-DEV.md).
 
 ---
 
 ## Environment Variables
 
-### Backend (.env)
+- **Backend (`backend/.env`):** Configured from [`backend/.env.example`](backend/.env.example) and validated at boot with Joi (`backend/src/config/env.validation.ts`). Required for startup: `JWT_SECRET` (min 32 chars) plus PostgreSQL (`DB_*`) and Redis (`REDIS_*`) connection values; optional keys enable Google Gemini (`GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_TIMEOUT_MS`), SMTP (`SMTP_*`), and Stripe (`STRIPE_*`).
+- **Frontend (`frontend/.env.local`):** Supports `NEXT_PUBLIC_API_URL` (default `http://localhost:3000`) and `NEXT_PUBLIC_SOCKET_URL` (default `http://localhost:3000`).
+- **Production (`docker-compose.prod.yml`):** Template in [`.env.production.example`](.env.production.example).
+
+Complete variable tables, defaults, and troubleshooting notes live in [Deployment & Developer Guide](docs/DEPLOYMENT-AND-DEV.md).
+
+---
+
+## API and Real-Time Communication
+
+- **REST API Reference (`/api/v1`):** All 15 controllers across Auth, Organizations/Subgroups/Invites, Proposals, Discussions, Voting, Gemini AI, Projects/Milestones, Tasks/Dependencies, Attachments, Chats, Notifications, Activity, Analytics, Billing/Webhooks, and Health are documented in [API Reference](docs/API-REFERENCE.md). *(Note: Swagger/OpenAPI is not currently configured.)*
+- **Socket.IO & Group/Subgroup Chat (`/socket.io`):** Connection authentication, room authorization (`user:*`, `org:*`, `proposal:*`, `chat:*`), real-time events, cursor pagination, unread tracking, and instant membership revocation are documented in [Real-Time & Chat Architecture](docs/REALTIME-AND-CHAT.md).
+
+---
+
+## Testing, Security Audits & Troubleshooting
 
 ```bash
-# Server
-PORT=3000
-NODE_ENV=development
+# Backend checks (lint, npm audit, Jest unit/integration tests, Nest build & artifact verification)
+cd backend
+npm run ci:local
 
-# Database
-DB_HOST=localhost
-DB_PORT=5432
-DB_USERNAME=postgres
-DB_PASSWORD=postgres
-DB_NAME=taskforge
+# Individual backend commands
+npm run lint:check
+npm audit --audit-level=high
+npm test
+npm run build
 
-# Redis
-REDIS_HOST=localhost
-REDIS_PORT=6379
-
-# Auth
-JWT_SECRET=your-secret-key-at-least-32-characters-long
-ACCESS_TOKEN_TTL=15m
-REFRESH_TOKEN_TTL=7d
-
-# Email (SMTP) - Optional, logs emails when not configured
-SMTP_HOST=localhost
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=
-SMTP_PASS=
-SMTP_FROM=AgoraFlow <noreply@agoraflow.io>
-
-# Stripe (optional in development)
-STRIPE_SECRET_KEY=
-STRIPE_WEBHOOK_SECRET=
-FRONTEND_URL=http://localhost:3001
+# Frontend checks
+cd frontend
+npm run type-check
+npm run lint
+npm run build
+npm audit --audit-level=high
 ```
 
-### Frontend (.env.local)
-
-```bash
-NEXT_PUBLIC_API_URL=http://localhost:3000
-NEXT_PUBLIC_SOCKET_URL=http://localhost:3000
-```
+- **Security & CI:** Role/permission guards, tenant/chat isolation, Stripe webhook security, CI workflow structure, and live `npm audit` counts (`0` high/critical across both packages; `20` dev/CLI-only moderate advisories remaining in backend, `0` in frontend) are documented in [Security & CI/CD](docs/SECURITY-AND-CI.md).
+- **Troubleshooting:** Fixes for local PostgreSQL port conflicts, Docker startup (`npm run infra:up`), Gmail SMTP App Passwords, unconfigured Gemini AI states, and stale `.next` dev chunks are covered in [Deployment & Developer Guide](docs/DEPLOYMENT-AND-DEV.md#7-troubleshooting).
 
 ---
 
-## Email Notification Setup
+## Documentation Index
 
-### Using Nodemailer with SMTP
-
-AgoraFlow uses Nodemailer for transactional emails. Configure SMTP credentials in your backend `.env`:
-
-```bash
-SMTP_HOST=smtp.gmail.com      # Or any SMTP provider
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=your-email@gmail.com
-SMTP_PASS=your-app-password
-SMTP_FROM=AgoraFlow <noreply@yourdomain.com>
-```
-
-### Testing with Mailtrap/Ethereal
-
-For development, use [Mailtrap](https://mailtrap.io) or [Ethereal](https://ethereal.email):
-
-```bash
-SMTP_HOST=sandbox.smtp.mailtrap.io
-SMTP_PORT=2525
-SMTP_USER=your-mailtrap-user
-SMTP_PASS=your-mailtrap-pass
-```
-
-### Email Events
-
-| Event | Email Sent To | Content |
-|-------|--------------|---------|
-| Admin invites a user | Invited email address | Invitation with accept link |
-| Task assigned to user | Assigned user's email | Task title, description, priority, due date |
-| Task reassigned | Newly assigned user | Same as above |
-
-When SMTP is not configured, emails are logged to console for development visibility.
+| Document | Description |
+| :--- | :--- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System, backend, frontend, auth, governance, AI, and deployment diagrams |
+| [docs/DATABASE-DESIGN.md](docs/DATABASE-DESIGN.md) | Complete Mermaid ER diagram, 30 PostgreSQL entities, indexes, and 15 migrations |
+| [docs/API-REFERENCE.md](docs/API-REFERENCE.md) | All REST endpoints, guards, permissions, DTO rules, and error codes |
+| [docs/REALTIME-AND-CHAT.md](docs/REALTIME-AND-CHAT.md) | Socket.IO gateway, Redis adapter, Group/Subgroup Chat sequence & unread logic |
+| [docs/SECURITY-AND-CI.md](docs/SECURITY-AND-CI.md) | Security architecture, live `npm audit` status, and GitHub Actions CI details |
+| [docs/DEPLOYMENT-AND-DEV.md](docs/DEPLOYMENT-AND-DEV.md) | Setup, full env reference, Docker/Nginx, codebase discrepancies & troubleshooting |
+| [docs/product-brief.md](docs/product-brief.md) | Product summary, target users, and implemented scope |
+| [docs/system-design.md](docs/system-design.md) | Multi-tenancy, transaction boundaries, and consistency model |
+| [docs/backend-dev.md](docs/backend-dev.md) | Backend engineering standards, module boundaries, and event safety rules |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Branching, PR guidelines, code style, and issue templates |
 
 ---
 
-## WebSocket Notifications
+## License & Acknowledgements
 
-AgoraFlow uses Socket.IO for real-time notifications and group/subgroup chats:
-
-1. **Connection**: Client connects with JWT token in handshake auth
-2. **Rooms**: Users join `user:{id}` (personal) and `org:{orgId}` (team) rooms
-3. **Events**: Domain events (task.created, task.updated, member.joined) broadcast to org rooms
-4. **Notifications**: Task assignments and member joins create persistent notifications
-5. **Frontend**: Bell icon with unread count, dropdown with notification list
-
----
-
-## API Endpoints
-
-### Authentication
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/v1/auth/register` | Register new user |
-| POST | `/api/v1/auth/login` | Login |
-| POST | `/api/v1/auth/refresh` | Refresh tokens |
-| GET | `/api/v1/auth/me` | Get current user |
-| POST | `/api/v1/auth/logout` | Logout |
-
-### Organizations
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/v1/organizations` | Create organization |
-| GET | `/api/v1/organizations` | List user's orgs |
-| POST | `/api/v1/organizations/switch` | Switch active org |
-| GET | `/api/v1/organizations/current` | Get current org |
-| GET | `/api/v1/organizations/members` | List org members |
-| POST | `/api/v1/organizations/invites` | Create invite (admin) |
-
-### Projects & Tasks
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/v1/projects` | Create project |
-| GET | `/api/v1/projects` | List projects |
-| POST | `/api/v1/projects/{id}/tasks` | Create task |
-| GET | `/api/v1/tasks` | List all tasks |
-| PATCH | `/api/v1/tasks/{id}` | Update task |
-
-### Notifications
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/v1/notifications` | List notifications |
-| GET | `/api/v1/notifications/unread-count` | Get unread count |
-| POST | `/api/v1/notifications/{id}/read` | Mark as read |
-| POST | `/api/v1/notifications/read-all` | Mark all as read |
-
----
-
-## Architecture Highlights
-
-### Request Flow
-```
-Client -> Next.js -> NestJS API
-                        |
-                   Guard Chain:
-                   Throttler -> JWT -> OrgMembership -> Roles
-                        |
-                   Service Layer -> PostgreSQL
-                        |
-                   Domain Event Bus
-                    /          \
-              BullMQ         Socket.IO
-              Queue          Broadcast
-                |
-              Worker
-           (audit log)
-```
-
-### Multi-Tenant Isolation
-- Organization ID validated at guard layer, not query layer
-- Services read org context from validated request, never from user input
-- Membership checked with 3-tier cache for performance
-
-### Event-Driven Architecture
-- All mutations emit domain events
-- Events consumed by: Activity Logger, WebSocket Broadcaster, Notification Creator, Email Sender
-- Background worker processes audit log asynchronously
-
----
-
-## Contributing
-
-Contributions are welcome! Please read the [Contributing Guide](CONTRIBUTING.md) before submitting a pull request.
-
-See the [open issues](https://github.com/engmaryamameen/TaskForge/issues) for a list of known issues and planned features.
-
----
+Licensed under the MIT License — see [`LICENSE`](LICENSE) for full text (`Copyright (c) 2026 engmaryamameen` and `Copyright (c) 2026 Mayank`).
 
 ### Acknowledgements
 
@@ -389,9 +263,3 @@ Original repository: https://github.com/engmaryamameen/TaskForge
 The original project is licensed under the MIT License. Its original copyright and license notices have been retained.
 
 AgoraFlow includes additional modifications, integrations, features and original contributions.
-
----
-
-## License
-
-MIT

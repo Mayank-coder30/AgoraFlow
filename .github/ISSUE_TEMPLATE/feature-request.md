@@ -1,6 +1,6 @@
 ---
 name: Feature Request
-about: Suggest a new feature or improvement for TaskForge
+about: Suggest a new feature or improvement for AgoraFlow
 title: "[Feature] "
 labels: enhancement
 assignees: ''

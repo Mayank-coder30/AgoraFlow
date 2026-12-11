@@ -37,7 +37,7 @@ Thank you for your interest in contributing to AgoraFlow! This guide will help y
 
 ## Reporting Bugs
 
-Use the [bug report template](https://github.com/engmaryamameen/TaskForge/issues/new?template=bug_report.md) and include:
+Use the [GitHub Issues page](https://github.com/Mayank-coder30/AgoraFlow/issues/new) and include:
 
 - Steps to reproduce
 - Expected vs actual behavior
@@ -46,7 +46,7 @@ Use the [bug report template](https://github.com/engmaryamameen/TaskForge/issues
 
 ## Suggesting Features
 
-Use the [feature request template](https://github.com/engmaryamameen/TaskForge/issues/new?template=feature_request.md) and describe:
+Open an [enhancement issue](https://github.com/Mayank-coder30/AgoraFlow/issues/new) and describe:
 
 - The problem you're trying to solve
 - Your proposed solution
@@ -54,11 +54,11 @@ Use the [feature request template](https://github.com/engmaryamameen/TaskForge/i
 
 ## Good First Issues
 
-Look for issues labeled [`good first issue`](https://github.com/engmaryamameen/TaskForge/labels/good%20first%20issue) — these are great starting points for new contributors.
+Look for issues labeled [`good first issue`](https://github.com/Mayank-coder30/AgoraFlow/labels/good%20first%20issue) — these are great starting points for new contributors.
 
 ## Questions?
 
-Open a [GitHub Discussion](https://github.com/engmaryamameen/TaskForge/discussions) if you have questions or want to discuss an idea before implementing it.
+Open a [GitHub Discussion](https://github.com/Mayank-coder30/AgoraFlow/discussions) if you have questions or want to discuss an idea before implementing it.
 
 ## License
 
